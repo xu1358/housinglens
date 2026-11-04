@@ -218,3 +218,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Additional local environment files
+.env.*
+!.env.example
+
+# Local datasets
+/data/
+
+# Frontend dependencies
+node_modules/
+
+# Local sample run reports
+/reports/sample_download_*.json
+/reports/sample_profile_*.json

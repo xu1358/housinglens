@@ -1,0 +1,128 @@
+{
+  "run_id": "20261103T195625_470172Z",
+  "status": "completed",
+  "tables": {
+    "buildings": {
+      "rows": 381275,
+      "file": "data/cleaned/20261103T195625_470172Z/buildings.csv",
+      "sha256": "2379a4b641a2fb01c9e4595c90fbd42b6b4faa8bdaaad0dc80ac7fe080dad9f7",
+      "null_counts": {
+        "building_id": 0,
+        "house_number": 11,
+        "street_name": 13,
+        "boro": 0,
+        "zip": 1122,
+        "legal_class_a": 14685,
+        "legal_class_b": 23914,
+        "record_status": 0,
+        "lifecycle": 0,
+        "latitude": 147806,
+        "longitude": 147806
+      },
+      "max_text_lengths": {
+        "building_id": 7,
+        "house_number": 12,
+        "street_name": 32,
+        "boro": 13,
+        "zip": 5,
+        "legal_class_a": 4,
+        "legal_class_b": 4,
+        "record_status": 8,
+        "lifecycle": 17,
+        "latitude": 9,
+        "longitude": 10
+      }
+    },
+    "complaints": {
+      "rows": 1468569,
+      "file": "data/cleaned/20261103T195625_470172Z/complaints.csv",
+      "sha256": "09e1163dfa998417e0b187c10571a1180301882c6c062a59306ffc3eca7a14aa",
+      "null_counts": {
+        "complaint_id": 0,
+        "building_id": 0,
+        "received_date": 0,
+        "complaint_status": 0,
+        "complaint_status_date": 0
+      },
+      "max_text_lengths": {
+        "complaint_id": 8,
+        "building_id": 7,
+        "received_date": 10,
+        "complaint_status": 5,
+        "complaint_status_date": 10
+      }
+    },
+    "problems": {
+      "rows": 2426665,
+      "file": "data/cleaned/20261103T195625_470172Z/problems.csv",
+      "sha256": "3e017988756c327c99c9e7aaaf995f0ab4bb33ff97144eedbdb8ec214b085b7f",
+      "null_counts": {
+        "problem_id": 0,
+        "complaint_id": 0,
+        "problem_status_date": 51,
+        "status_description": 3,
+        "problem_status": 0,
+        "major_category": 0,
+        "minor_category": 0,
+        "problem_duplicate_flag": 0
+      },
+      "max_text_lengths": {
+        "problem_id": 8,
+        "complaint_id": 8,
+        "problem_status_date": 10,
+        "status_description": 720,
+        "problem_status": 5,
+        "major_category": 20,
+        "minor_category": 27,
+        "problem_duplicate_flag": 1
+      }
+    },
+    "violations": {
+      "rows": 4844780,
+      "file": "data/cleaned/20261103T195625_470172Z/violations.csv",
+      "sha256": "610807d2e492c8fa415d21692313ea5501c2c7ae164c852c75b415847a751ff7",
+      "null_counts": {
+        "violation_id": 0,
+        "building_id": 0,
+        "violation_class": 0,
+        "inspection_date": 1,
+        "nov_description": 5,
+        "current_status": 0,
+        "current_status_date": 26,
+        "violation_status": 0
+      },
+      "max_text_lengths": {
+        "violation_id": 8,
+        "building_id": 7,
+        "violation_class": 1,
+        "inspection_date": 10,
+        "nov_description": 1308,
+        "current_status": 40,
+        "current_status_date": 10,
+        "violation_status": 5
+      }
+    }
+  },
+  "metrics": {
+    "buildings_with_coordinates": 233469,
+    "valid_apartment_denominator": 346734,
+    "problem_flag_N": 2054552,
+    "problem_flag_Y": 372113,
+    "open_class_c": 591014,
+    "open_class_c_with_null_inspection": 1,
+    "violations_2023": 880735,
+    "violations_2024": 995380,
+    "violations_2025": 917886
+  },
+  "complaints_with_nonduplicate_problem": 1120970,
+  "buildings_with_open_class_c": 85148,
+  "checks_passed": [
+    "File hashes and column order",
+    "Types, required fields, lengths and categories",
+    "Primary keys and foreign keys",
+    "Date scope and coordinate pairs",
+    "Complaint-to-Problem coverage",
+    "Source/output count reconciliation",
+    "Duplicate flags and Open Class C retention"
+  ]
+}

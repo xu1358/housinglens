@@ -1,0 +1,22 @@
+{
+  "base_url": "https://data.cityofnewyork.us",
+  "page_size": 10000,
+  "sample_size": 1000,
+  "datasets": {
+    "buildings": {
+      "dataset_id": "kj4p-ruqc",
+      "primary_key": "buildingid",
+      "where": null
+    },
+    "complaints": {
+      "dataset_id": "ygpa-z7cr",
+      "primary_key": "problem_id",
+      "where": "received_date >= '2023-01-01T00:00:00' AND received_date < '2026-01-01T00:00:00'"
+    },
+    "violations": {
+      "dataset_id": "wvxf-dwi5",
+      "primary_key": "violationid",
+      "where": "(inspectiondate >= '2023-01-01T00:00:00' AND inspectiondate < '2026-01-01T00:00:00') OR violationstatus = 'Open'"
+    }
+  }
+}
