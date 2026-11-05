@@ -1,0 +1,244 @@
+{
+  "run_id": "20261103T195625_470172Z",
+  "checked_at_utc": "2026-11-05T04:52:36.421436+00:00",
+  "database": "housinglens",
+  "status": "passed",
+  "database_size_bytes": 2650158783,
+  "checks": {
+    "building.rows": {
+      "actual": 381275,
+      "expected": 381275,
+      "passed": true
+    },
+    "building.null.building_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "building.null.house_number": {
+      "actual": 11,
+      "expected": 11,
+      "passed": true
+    },
+    "building.null.street_name": {
+      "actual": 13,
+      "expected": 13,
+      "passed": true
+    },
+    "building.null.boro": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "building.null.zip": {
+      "actual": 1122,
+      "expected": 1122,
+      "passed": true
+    },
+    "building.null.legal_class_a": {
+      "actual": 14685,
+      "expected": 14685,
+      "passed": true
+    },
+    "building.null.legal_class_b": {
+      "actual": 23914,
+      "expected": 23914,
+      "passed": true
+    },
+    "building.null.record_status": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "building.null.lifecycle": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "building.null.latitude": {
+      "actual": 147806,
+      "expected": 147806,
+      "passed": true
+    },
+    "building.null.longitude": {
+      "actual": 147806,
+      "expected": 147806,
+      "passed": true
+    },
+    "complaint.rows": {
+      "actual": 1468569,
+      "expected": 1468569,
+      "passed": true
+    },
+    "complaint.null.complaint_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "complaint.null.building_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "complaint.null.received_date": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "complaint.null.complaint_status": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "complaint.null.complaint_status_date": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "problem.rows": {
+      "actual": 2426665,
+      "expected": 2426665,
+      "passed": true
+    },
+    "problem.null.problem_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "problem.null.complaint_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "problem.null.problem_status_date": {
+      "actual": 51,
+      "expected": 51,
+      "passed": true
+    },
+    "problem.null.status_description": {
+      "actual": 3,
+      "expected": 3,
+      "passed": true
+    },
+    "problem.null.problem_status": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "problem.null.major_category": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "problem.null.minor_category": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "problem.null.problem_duplicate_flag": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "violation.rows": {
+      "actual": 4844780,
+      "expected": 4844780,
+      "passed": true
+    },
+    "violation.null.violation_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "violation.null.building_id": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "violation.null.violation_class": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "violation.null.inspection_date": {
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    "violation.null.nov_description": {
+      "actual": 5,
+      "expected": 5,
+      "passed": true
+    },
+    "violation.null.current_status": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "violation.null.current_status_date": {
+      "actual": 26,
+      "expected": 26,
+      "passed": true
+    },
+    "violation.null.violation_status": {
+      "actual": 0,
+      "expected": 0,
+      "passed": true
+    },
+    "buildings_with_coordinates": {
+      "actual": 233469,
+      "expected": 233469,
+      "passed": true
+    },
+    "valid_apartment_denominator": {
+      "actual": 346734,
+      "expected": 346734,
+      "passed": true
+    },
+    "problem_flag_N": {
+      "actual": 2054552,
+      "expected": 2054552,
+      "passed": true
+    },
+    "problem_flag_Y": {
+      "actual": 372113,
+      "expected": 372113,
+      "passed": true
+    },
+    "open_class_c": {
+      "actual": 591014,
+      "expected": 591014,
+      "passed": true
+    },
+    "open_class_c_with_null_inspection": {
+      "actual": 1,
+      "expected": 1,
+      "passed": true
+    },
+    "violations_2023": {
+      "actual": 880735,
+      "expected": 880735,
+      "passed": true
+    },
+    "violations_2024": {
+      "actual": 995380,
+      "expected": 995380,
+      "passed": true
+    },
+    "violations_2025": {
+      "actual": 917886,
+      "expected": 917886,
+      "passed": true
+    },
+    "complaints_with_nonduplicate_problem": {
+      "actual": 1120970,
+      "expected": 1120970,
+      "passed": true
+    },
+    "buildings_with_open_class_c": {
+      "actual": 85148,
+      "expected": 85148,
+      "passed": true
+    }
+  }
+}
