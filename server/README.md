@@ -49,9 +49,9 @@ stop and restart the server to load your changes. For automatic restarts,
 use `npm run dev --prefix server`. If watch mode reports `EMFILE` or
 `too many open files`, use `npm start --prefix server`.
 
-The health endpoint is available immediately. Planned feature routes appear
-as TODO comments in `server/routes/` and return HTTP 404 until their handlers
-are registered. See the route map below for the Milestone 3 query mapping.
+The health endpoint is available immediately. Q1, Q2, Q7, and Q8 are implemented
+and use the database. The remaining planned routes appear as TODO comments
+in `server/routes/`. See the route map and API specification below.
 
 ### 3. Configure database access
 
@@ -92,12 +92,12 @@ and the existing Python connection check.
 `server.js` mounts the API under `/api`. `routes/index.js` groups routes by
 feature. Add the handlers to their feature modules as each query is wired up.
 The route paths below are the proposed starting point for the Milestone 4 API
-specification. Planned routes appear as TODO comments in their feature modules.
-Requests to those paths return HTTP 404 until handlers are registered.
+specification. Q1, Q2, Q7, and Q8 are implemented. The other query routes
+remain TODO comments in their feature modules.
 
 | Source | GET path | Purpose |
 | --- | --- | --- |
-| Q1 | `/api/buildings` | Search active buildings by borough, with ZIP and address filters planned |
+| Q1 | `/api/buildings` | Search active buildings by borough, ZIP, and address |
 | Q2 | `/api/buildings/:buildingId` | Building profile and total/open violation counts |
 | Q3 | `/api/buildings/:buildingId/complaints` | Complaint and problem history for a date range |
 | Q4 | `/api/buildings/:buildingId/complaints/monthly` | Monthly complaint totals |
@@ -110,7 +110,7 @@ Requests to those paths return HTTP 404 until handlers are registered.
 | Milestone 2 | `/api/buildings/:buildingId/violations` | Violation history with severity and status filters |
 | Development | `/api/health` | Check whether the API server is running |
 
-`db.js` provides a shared `pg.Pool` for future async handlers. It uses the
+`db.js` provides a shared `pg.Pool` for async handlers. It uses the
 repository-root `.env` and the RDS CA bundle from
 [Database Access](../docs/database_access.md). It initializes on first use,
 so the scaffold runs without database credentials. Following the homework
@@ -134,4 +134,168 @@ BIGINT parsing to preserve precision.
   exposing the benchmarks.
 - Q8 sums per-category complaint counts, so one complaint can count toward
   multiple categories. Its open Class C exclusion uses the entire imported
-  snapshot.
+  snapshot. The implemented route applies the requested date range to complaints.
+
+## Implemented API specification
+
+All four routes use GET and return JSON. Path and query parameters arrive as
+strings and are validated before executing parameterized SQL. Invalid inputs
+return HTTP 400 with `{"error":"description"}`. Database failures return HTTP
+500 with `{"error":"Could not retrieve data"}`. Successful responses use HTTP
+200. List routes return an array, including an empty array when no buildings
+match. The profile route returns an object or HTTP 404 with
+`{"error":"Building not found"}`.
+
+Building IDs, counts, and ranks are JSON strings to preserve PostgreSQL BIGINT
+precision. Rates are JSON numbers. Apartment counts are integers. Nullable
+source fields retain JSON null. The health route returns
+`{"status":"ok"}` with HTTP 200 and performs a server availability check.
+Unknown API paths return HTTP 404 with `{"error":"API route not found"}`.
+
+### Shared list parameters
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `limit` | Integer | No | 50 | Maximum returned buildings, from 1 to 200 |
+| `offset` | Integer | No | 0 | Buildings to skip, from 0 to 2147483647 |
+
+Q7 and Q8 additionally accept the following query parameters.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `start_date` | Date string | No | `2023-01-01` | Inclusive beginning of the analysis period |
+| `end_date` | Date string | No | `2025-12-31` | Inclusive end of the analysis period |
+| `min_apartments` | Integer | No | 1 | Minimum apartment count, at least 1 |
+| `max_apartments` | Integer | No | 2147483647 | Maximum apartment count |
+
+Dates must be valid `YYYY-MM-DD` values within the imported 2023–2025
+historical period. The start must precede or equal the end. Apartment bounds
+must be ordered and cannot exceed 2147483647. Q7 ranks the cohort selected by
+these apartment bounds. Pagination is applied after ranking.
+
+### Q1 — Search buildings
+
+`GET /api/buildings` supports the building search/map page. Returns active
+records whose lifecycle is Building. Supplied filters are combined with AND.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `borough` | String enum | No | All boroughs | MANHATTAN, BRONX, BROOKLYN, QUEENS, or STATEN ISLAND, case-insensitive |
+| `zip` | String | No | All ZIPs | Exactly five digits |
+| `address` | String | No | All addresses | Case-insensitive literal substring of house number plus street name, up to 200 characters |
+| `limit`, `offset` | Integer | No | See shared parameters | Pagination |
+
+Returns an array ordered by borough, street name, house number, and building
+ID. Each object has the following fields.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `building_id` | String | Building identifier |
+| `house_number`, `street_name` | String or null | Recorded address |
+| `boro` | String | Borough |
+| `zip` | String or null | ZIP code |
+| `apartments` | Integer or null | Legal Class A apartment count |
+| `latitude`, `longitude` | Number or null | Map coordinates |
+
+Example request, with spaces URL-encoded.
+
+```text
+/api/buildings?borough=BROOKLYN&address=OCEAN%20AVENUE&limit=10
+```
+
+### Q2 — Building profile
+
+`GET /api/buildings/:buildingId` supports selecting a search result and
+opening its profile. The required `buildingId` path parameter is a positive
+integer string within the PostgreSQL BIGINT range. There are no query
+parameters.
+
+Returns the Q1 object fields plus the following fields. All imported
+violations contribute to these totals, including older open records. A
+building with zero violations receives zero counts. Profiles can include
+inactive buildings when requested by ID.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `record_status` | String | Active, Inactive, or Pending |
+| `lifecycle` | String | Recorded building lifecycle |
+| `total_violations` | String | Total imported violation count |
+| `open_violations` | String | Count marked Open in the imported snapshot |
+
+```text
+/api/buildings/790
+```
+
+### Q7 — ZIP rankings
+
+`GET /api/analytics/zip/:zip/rankings` supports neighborhood rankings with
+user-selected dates and apartment counts. The required `zip` path parameter
+is a five-digit string. Query parameters are the shared date, apartment, and
+pagination parameters above.
+
+The query counts distinct complaints with at least one non-duplicate problem
+and counts Class B/C violations inspected in the same inclusive date range.
+Only active buildings with lifecycle Building and positive apartment counts
+qualify. Buildings with no matching complaints or violations receive zeros.
+Higher complaint rates rank first, with Class B/C rates breaking ties. Equal
+rates share a rank, with gaps following ties. Building ID gives a stable
+order within a tie.
+
+Each returned object includes `building_id`, `house_number`, `street_name`,
+`boro`, `zip`, and `apartments`, with the types described under Q1, plus the
+following fields.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `rank` | String | Rank within the selected cohort |
+| `complaints` | String | Distinct qualifying complaint count |
+| `complaints_per_100_apts` | Number | Complaint count × 100 / apartments |
+| `class_b`, `class_c` | String | Violation counts for each class |
+| `bc_per_100_apts` | Number | Combined B/C count × 100 / apartments |
+
+```text
+/api/analytics/zip/11697/rankings?start_date=2024-01-01&end_date=2025-12-31&min_apartments=10&max_apartments=100
+```
+
+### Q8 — Building shortlist
+
+`GET /api/buildings/shortlist` supports choosing complaint-rate limits and
+finding qualifying buildings. It accepts the shared date, apartment, and
+pagination parameters plus the following query parameters.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `zip` | String | Yes | None | Exactly five digits |
+| `heat_max` | Number | No | 5 | Maximum HEAT/HOT WATER complaints per 100 apartments |
+| `plumbing_max` | Number | No | 3 | Maximum PLUMBING complaints per 100 apartments |
+| `safety_max` | Number | No | 6 | Maximum SAFETY complaints per 100 apartments |
+
+All three rate caps apply and accept values from 0 to 1000000000, including
+decimals. Each category counts distinct complaints with non-duplicate
+problems during the selected date range. Missing categories receive a zero
+rate. Rates equal to their caps qualify. Candidates must be active buildings
+with lifecycle Building and positive apartment counts. Any Class C violation
+marked Open in the imported snapshot excludes the building, regardless of
+inspection date.
+
+Each object includes `building_id`, `house_number`, `street_name`, `boro`,
+`zip`, and `apartments`, with the types described under Q1, plus the following
+fields.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `complaints_in_selected_categories` | String | Sum of the three category complaint counts. A complaint spanning categories can contribute more than once |
+| `heat_per_100_apts` | Number | HEAT/HOT WATER complaint rate |
+| `plumbing_per_100_apts` | Number | PLUMBING complaint rate |
+| `safety_per_100_apts` | Number | SAFETY complaint rate |
+
+Results are ordered by summed category complaint count ascending, then
+building ID.
+
+```text
+/api/buildings/shortlist?zip=10003&heat_max=5&plumbing_max=3&safety_max=6&limit=10
+```
+
+The four implemented queries use the existing route groups. Their current
+inputs can be supplied directly by the client. Remaining query routes in the
+route map are still pending for the complete Milestone 4 submission.

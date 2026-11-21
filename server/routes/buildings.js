@@ -1,10 +1,118 @@
 const express = require('express');
+const { getPool } = require('../db');
+const params = require('./parameters');
 
 const router = express.Router();
 
-// TODO GET / — Q1: Building search
-// TODO GET /shortlist — Q8: Shortlist by category rates and open Class C violations
-// TODO GET /:buildingId — Q2: Building profile and violation totals
+// Q1: Search for active buildings.
+// user can filter by borough, zip, and address
+// we added limit and offset so that we dont return too many results at once
+router.get('/', params.asyncHandler(async (req, res) => {
+  const borough = params.text(req.query.borough, 'borough', null)?.toUpperCase() ?? null;
+  if (borough !== null && !['MANHATTAN', 'BRONX', 'BROOKLYN', 'QUEENS', 'STATEN ISLAND'].includes(borough)) {
+    params.invalid('borough must be MANHATTAN, BRONX, BROOKLYN, QUEENS, or STATEN ISLAND');
+  }
+  const zip = params.zip(req.query.zip);
+  const address = params.text(req.query.address, 'address', null);
+  const { limit, offset } = params.pagination(req.query);
+  const result = await getPool().query(`
+    SELECT building_id, house_number, street_name, boro, zip,
+           legal_class_a AS apartments, latitude, longitude
+    FROM public.building
+    WHERE record_status = 'Active' AND lifecycle = 'Building'
+      AND ($1::text IS NULL OR boro = $1)
+      AND ($2::text IS NULL OR zip = $2)
+      AND ($3::text IS NULL OR strpos(
+        lower(concat_ws(' ', house_number, street_name)), lower($3)
+      ) > 0)
+    ORDER BY boro, street_name, house_number, building_id
+    LIMIT $4 OFFSET $5
+  `, [borough, zip, address, limit, offset]);
+  res.json(result.rows);
+}));
+
+// Q8: Find buildings that stay below selected complaint rate limits
+// and have no open Class C violations.
+// zip, date range, apartment range, and rate limits can all be changed by the user
+// Open Class C violations still disqualify a building regardless of date
+router.get('/shortlist', params.asyncHandler(async (req, res) => {
+  const zip = params.zip(req.query.zip, true);
+  const { startDate, endDate, minApartments, maxApartments, limit, offset } = params.filters(req.query);
+  const heatMax = params.number(req.query.heat_max, 'heat_max', 5, 0, 1e9, false);
+  const plumbingMax = params.number(req.query.plumbing_max, 'plumbing_max', 3, 0, 1e9, false);
+  const safetyMax = params.number(req.query.safety_max, 'safety_max', 6, 0, 1e9, false);
+  
+  const result = await getPool().query(`
+    WITH candidates AS (
+      SELECT building_id, house_number, street_name, boro, zip, legal_class_a AS apartments
+      FROM public.building
+      WHERE zip = $1 AND legal_class_a BETWEEN $4 AND $5
+        AND record_status = 'Active' AND lifecycle = 'Building'
+    ), category_limits AS (
+      SELECT * FROM (VALUES
+        ('HEAT/HOT WATER', $6::numeric),
+        ('PLUMBING', $7::numeric),
+        ('SAFETY', $8::numeric)
+      ) AS limits(major_category, max_rate)
+    ), category_counts AS (
+      SELECT c.building_id, p.major_category,
+             COUNT(DISTINCT c.complaint_id) AS complaints, cl.max_rate
+      FROM public.complaint c
+      JOIN candidates b ON b.building_id = c.building_id
+      JOIN public.problem p ON p.complaint_id = c.complaint_id
+      JOIN category_limits cl ON cl.major_category = p.major_category
+      WHERE p.problem_duplicate_flag <> 'Y'
+        AND c.received_date BETWEEN $2::date AND $3::date
+      GROUP BY c.building_id, p.major_category, cl.max_rate
+    )
+    SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip, b.apartments,
+           COALESCE(SUM(cc.complaints), 0)::text AS complaints_in_selected_categories,
+           (100.0 * COALESCE(SUM(cc.complaints) FILTER (
+             WHERE cc.major_category = 'HEAT/HOT WATER'), 0) / b.apartments)::float8 AS heat_per_100_apts,
+           (100.0 * COALESCE(SUM(cc.complaints) FILTER (
+             WHERE cc.major_category = 'PLUMBING'), 0) / b.apartments)::float8 AS plumbing_per_100_apts,
+           (100.0 * COALESCE(SUM(cc.complaints) FILTER (
+             WHERE cc.major_category = 'SAFETY'), 0) / b.apartments)::float8 AS safety_per_100_apts
+    FROM candidates b
+    LEFT JOIN category_counts cc ON cc.building_id = b.building_id
+    WHERE NOT EXISTS (
+      SELECT 1 FROM category_counts cc2
+      WHERE cc2.building_id = b.building_id
+        AND 100.0 * cc2.complaints / b.apartments > cc2.max_rate
+    ) AND NOT EXISTS (
+      SELECT 1 FROM public.violation v
+      WHERE v.building_id = b.building_id
+        AND v.violation_class = 'C' AND v.violation_status = 'Open'
+    )
+    GROUP BY b.building_id, b.house_number, b.street_name, b.boro, b.zip, b.apartments
+    ORDER BY COALESCE(SUM(cc.complaints), 0), b.building_id
+    LIMIT $9 OFFSET $10
+  `, [zip, startDate, endDate, minApartments, maxApartments, heatMax, plumbingMax, safetyMax, limit, offset]);
+  res.json(result.rows);
+}));
+
+// Q2: Get the profile for one building
+// query returns the building information along with its total violations
+// and how many of those violations are still open.
+router.get('/:buildingId', params.asyncHandler(async (req, res) => {
+  const buildingId = params.buildingId(req.params.buildingId);
+  const result = await getPool().query(`
+    SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip,
+           b.legal_class_a AS apartments, b.record_status, b.lifecycle,
+           b.latitude, b.longitude,
+           COUNT(v.violation_id) AS total_violations,
+           COUNT(v.violation_id) FILTER (WHERE v.violation_status = 'Open') AS open_violations
+    FROM public.building b
+    LEFT JOIN public.violation v ON v.building_id = b.building_id
+    WHERE b.building_id = $1
+    GROUP BY b.building_id
+  `, [buildingId]);
+  if (!result.rows.length) {
+    return res.status(404).json({ error: 'Building not found' });
+  }
+  res.json(result.rows[0]);
+}));
+
 // TODO GET /:buildingId/complaints — Q3: Complaint and problem history
 // TODO GET /:buildingId/complaints/monthly — Q4: Monthly complaint counts
 // TODO GET /:buildingId/complaints/by-category — Q5: Complaint and problem counts by category
