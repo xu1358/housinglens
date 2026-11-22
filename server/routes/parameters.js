@@ -59,11 +59,17 @@ function date(value, name, fallback) {
   return parsed;
 }
 
-// gets and checks the common filters like dates and apartment range
-function filters(query) {
+// gets and checks a date range for history and rate queries
+function dateRange(query) {
   const startDate = date(query.start_date, 'start_date', '2023-01-01');
   const endDate = date(query.end_date, 'end_date', '2025-12-31');
   if (startDate > endDate) invalid('start_date must be on or before end_date');
+  return { startDate, endDate };
+}
+
+// gets and checks the common filters like dates and apartment range
+function filters(query) {
+  const { startDate, endDate } = dateRange(query);
   const minApartments = number(query.min_apartments, 'min_apartments', 1, 1, 2147483647);
   const maxApartments = number(query.max_apartments, 'max_apartments', 2147483647, 1, 2147483647);
   if (minApartments > maxApartments) invalid('min_apartments must be at most max_apartments');
@@ -83,4 +89,4 @@ function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res)).catch(next);
 }
 
-module.exports = { invalid, text, number, zip, buildingId, filters, pagination, asyncHandler };
+module.exports = { invalid, text, number, zip, buildingId, dateRange, filters, pagination, asyncHandler };
