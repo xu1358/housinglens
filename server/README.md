@@ -49,9 +49,9 @@ stop and restart the server to load your changes. For automatic restarts,
 use `npm run dev --prefix server`. If watch mode reports `EMFILE` or
 `too many open files`, use `npm start --prefix server`.
 
-The health endpoint is available immediately. Q1, Q2,Q3, Q7, Q8, and Q9 are implemented
-and use the database. The remaining planned routes appear as TODO comments
-in `server/routes/`. See the route map and API specification below.
+The health endpoint is available immediately. Q1, Q2, Q4, Q7, Q8, Q9, Q11, and Q12
+are implemented and use the database. See the route map and API specification
+below for the implemented and planned routes.
 
 ### 3. Configure database access
 
@@ -92,8 +92,8 @@ and the existing Python connection check.
 `server.js` mounts the API under `/api`. `routes/index.js` groups routes by
 feature. Add the handlers to their feature modules as each query is wired up.
 The route paths below are the proposed starting point for the Milestone 4 API
-specification. Q1, Q2, Q3, Q7, Q8, and Q9 are implemented. The other query routes
-remain TODO comments in their feature modules.
+specification. Q1, Q2, Q4, Q7, Q8, Q9, Q11, and Q12 are implemented. The other
+query routes are planned and not yet added to their feature modules.
 
 | Source | GET path | Purpose |
 | --- | --- | --- |
@@ -107,6 +107,8 @@ remain TODO comments in their feature modules.
 | Q8 | `/api/buildings/shortlist` | Shortlist by ZIP, category rate limits, and absence of open Class C violations |
 | Q9 | `/api/problem-categories` | Major/minor category frequencies for filter menus |
 | Q10 | `/api/analytics/zip/:zip/benchmarks` | Complaint and Class B/C violation rate percentiles within a ZIP |
+| Q11 | `/api/analytics/trends` | Monthly complaint and Class B/C violation trends for a borough and/or ZIP |
+| Q12 | `/api/buildings/:buildingId/peers` | One building's rates and percentiles among similar-size buildings in its ZIP |
 | Milestone 2 | `/api/buildings/:buildingId/violations` | Violation history with severity and status filters |
 | Development | `/api/health` | Check whether the API server is running |
 
@@ -138,7 +140,7 @@ BIGINT parsing to preserve precision.
 
 ## Implemented API specification
 
-All six routes use GET and return JSON. Path and query parameters arrive as
+All implemented routes use GET and return JSON. Path and query parameters arrive as
 strings and are validated before executing parameterized SQL. Invalid inputs
 return HTTP 400 with `{"error":"description"}`. Database failures return HTTP
 500 with `{"error":"Could not retrieve data"}`. Successful responses use HTTP
@@ -349,6 +351,85 @@ building ID.
 /api/buildings/shortlist?zip=10003&heat_max=5&plumbing_max=3&safety_max=6&limit=10
 ```
 
-The six implemented queries use the existing route groups. Their current
-inputs can be supplied directly by the client. Remaining query routes in the
-route map are still pending for the complete Milestone 4 submission.
+### Q11 — Area monthly trends
+
+`GET /api/analytics/trends` supports the neighborhood trends page. It returns
+one row per calendar month in the requested range, including months with no
+activity, for active buildings with lifecycle Building in the selected area.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `borough` | String enum | One of `borough` or `zip` | None | MANHATTAN, BRONX, BROOKLYN, QUEENS, or STATEN ISLAND, case-insensitive |
+| `zip` | String | One of `borough` or `zip` | None | Exactly five digits. When both are given, both filters apply |
+| `start_date` | Date string | No | `2023-01-01` | Inclusive beginning of the analysis period |
+| `end_date` | Date string | No | `2025-12-31` | Inclusive end of the analysis period |
+| `categories` | String | No | All categories | Comma-separated major categories, case-insensitive, such as `HEAT/HOT WATER,PLUMBING` |
+
+Omitting both `borough` and `zip` returns HTTP 400. Complaints count distinct
+complaints with at least one non-duplicate problem in the selected categories.
+Violations count Class B/C violations by inspection month and are not affected
+by `categories`. The complaint rate uses only buildings with a positive
+apartment count, so it is null when the area has no such buildings.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `month` | String | Month in `YYYY-MM` format |
+| `complaints` | String | Distinct qualifying complaint count |
+| `problems` | String | Non-duplicate problem count |
+| `buildings_with_complaints` | String | Buildings with at least one qualifying complaint |
+| `class_b`, `class_c` | String | Violation counts for each class |
+| `complaints_per_100_apts` | Number or null | Complaints in buildings with apartments × 100 / area apartments |
+| `area_buildings` | String | Active buildings in the area |
+| `area_apartments` | String | Total apartments in the area |
+
+```text
+/api/analytics/trends?borough=BRONX&start_date=2025-01-01&end_date=2025-06-30&categories=HEAT%2FHOT%20WATER,PLUMBING
+```
+
+### Q12 — Building peer benchmark
+
+`GET /api/buildings/:buildingId/peers` supports peer-group benchmarks on the
+building profile and saved buildings pages. The required `buildingId` path
+parameter is validated as in Q2. Peers are active buildings with lifecycle
+Building in the same ZIP whose apartment count is within the tolerance of the
+selected building's count. The selected building is always included in the
+ranking, even when inactive.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `tolerance` | Number | No | 0.25 | Apartment-count range as a fraction, from 0 to 1. 0.25 means ±25% |
+| `start_date` | Date string | No | `2023-01-01` | Inclusive beginning of the analysis period |
+| `end_date` | Date string | No | `2025-12-31` | Inclusive end of the analysis period |
+
+Returns one object, or HTTP 404 with
+`{"error":"Building not found or has no apartment count"}` when the building
+does not exist or lacks a positive apartment count. Percentiles use
+`PERCENT_RANK` over the selected building and its peers, so higher values mean
+a worse rate relative to building size. Peer medians exclude the selected
+building.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `building_id` | String | Building identifier |
+| `house_number`, `street_name` | String or null | Recorded address |
+| `boro` | String | Borough |
+| `zip` | String or null | ZIP code |
+| `apartments` | Integer | Legal Class A apartment count |
+| `peer_min_apartments`, `peer_max_apartments` | Integer | Apartment-count range used for peers |
+| `peer_count` | String | Number of peers, excluding the selected building |
+| `complaints` | String | Distinct qualifying complaint count |
+| `complaints_per_100_apts` | Number | Complaint count × 100 / apartments |
+| `complaint_percentile` | Number | Complaint-rate percentile from 0 to 1 |
+| `peer_median_complaints_per_100_apts` | Number or null | Median peer complaint rate |
+| `bc_violations` | String | Class B/C violations inspected in the period |
+| `bc_per_100_apts` | Number | Class B/C count × 100 / apartments |
+| `bc_percentile` | Number | Class B/C rate percentile from 0 to 1 |
+| `peer_median_bc_per_100_apts` | Number or null | Median peer Class B/C rate |
+
+```text
+/api/buildings/790/peers?tolerance=0.25&start_date=2023-01-01&end_date=2025-12-31
+```
+
+The implemented queries use the existing route groups. Their current inputs
+can be supplied directly by the client. Remaining query routes in the route
+map are still pending for the complete Milestone 4 submission.

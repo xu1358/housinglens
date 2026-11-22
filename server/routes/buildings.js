@@ -8,10 +8,7 @@ const router = express.Router();
 // user can filter by borough, zip, and address
 // we added limit and offset so that we dont return too many results at once
 router.get('/', params.asyncHandler(async (req, res) => {
-  const borough = params.text(req.query.borough, 'borough', null)?.toUpperCase() ?? null;
-  if (borough !== null && !['MANHATTAN', 'BRONX', 'BROOKLYN', 'QUEENS', 'STATEN ISLAND'].includes(borough)) {
-    params.invalid('borough must be MANHATTAN, BRONX, BROOKLYN, QUEENS, or STATEN ISLAND');
-  }
+  const borough = params.borough(req.query.borough);
   const zip = params.zip(req.query.zip);
   const address = params.text(req.query.address, 'address', null);
   const { limit, offset } = params.pagination(req.query);
@@ -158,9 +155,85 @@ router.get('/:buildingId/complaints/monthly', params.asyncHandler(async (req, re
   `, [buildingId, startDate, endDate])
   res.json(result.rows)
 }))
-// TODO GET /:buildingId/complaints/by-category — Q5: Complaint and problem counts by category
 
+// Q12: Benchmark one building against similar-size buildings in its ZIP
+// user picks how close in size peers must be (tolerance) and the date range
+// returns the building's rates, its percentile among peers, and the peer medians
+router.get('/:buildingId/peers', params.asyncHandler(async (req, res) => {
+  const buildingId = params.buildingId(req.params.buildingId);
+  const tolerance = params.number(req.query.tolerance, 'tolerance', 0.25, 0, 1, false);
+  const startDate = params.date(req.query.start_date, 'start_date', '2023-01-01');
+  const endDate = params.date(req.query.end_date, 'end_date', '2025-12-31');
+  if (startDate > endDate) params.invalid('start_date must be on or before end_date');
 
-// TODO GET /:buildingId/violations — Milestone 2: Filterable violation history
+  const result = await getPool().query(`
+    WITH target AS (
+      SELECT building_id, house_number, street_name, boro, zip, legal_class_a AS apartments,
+             GREATEST(FLOOR(legal_class_a * (1 - $2::numeric)), 1)::int AS min_apartments,
+             CEIL(legal_class_a * (1 + $2::numeric))::int AS max_apartments
+      FROM public.building
+      WHERE building_id = $1 AND legal_class_a > 0
+    ), peer_group AS (
+      SELECT b.building_id, b.legal_class_a AS apartments
+      FROM public.building b
+      JOIN target t ON b.zip = t.zip
+      WHERE b.record_status = 'Active' AND b.lifecycle = 'Building'
+        AND b.legal_class_a BETWEEN t.min_apartments AND t.max_apartments
+      UNION
+      SELECT building_id, apartments FROM target
+    ), complaints AS (
+      SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS n
+      FROM public.complaint c
+      JOIN peer_group g ON g.building_id = c.building_id
+      JOIN public.problem p ON p.complaint_id = c.complaint_id
+      WHERE c.received_date BETWEEN $3::date AND $4::date
+        AND p.problem_duplicate_flag <> 'Y'
+      GROUP BY c.building_id
+    ), violations AS (
+      SELECT v.building_id, COUNT(*) AS n
+      FROM public.violation v
+      JOIN peer_group g ON g.building_id = v.building_id
+      WHERE v.violation_class IN ('B', 'C')
+        AND v.inspection_date BETWEEN $3::date AND $4::date
+      GROUP BY v.building_id
+    ), rates AS (
+      SELECT g.building_id,
+             COALESCE(c.n, 0) AS complaints,
+             COALESCE(v.n, 0) AS bc_violations,
+             100.0 * COALESCE(c.n, 0) / g.apartments AS complaint_rate,
+             100.0 * COALESCE(v.n, 0) / g.apartments AS bc_rate
+      FROM peer_group g
+      LEFT JOIN complaints c ON c.building_id = g.building_id
+      LEFT JOIN violations v ON v.building_id = g.building_id
+    ), ranked AS (
+      SELECT r.*,
+             PERCENT_RANK() OVER (ORDER BY complaint_rate) AS complaint_percentile,
+             PERCENT_RANK() OVER (ORDER BY bc_rate) AS bc_percentile
+      FROM rates r
+    ), peer_stats AS (
+      SELECT COUNT(*) AS peer_count,
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY complaint_rate) AS median_complaint_rate,
+             percentile_cont(0.5) WITHIN GROUP (ORDER BY bc_rate) AS median_bc_rate
+      FROM rates
+      WHERE building_id <> $1
+    )
+    SELECT t.building_id, t.house_number, t.street_name, t.boro, t.zip, t.apartments,
+           t.min_apartments AS peer_min_apartments, t.max_apartments AS peer_max_apartments,
+           s.peer_count,
+           r.complaints, r.complaint_rate::float8 AS complaints_per_100_apts,
+           r.complaint_percentile AS complaint_percentile,
+           s.median_complaint_rate AS peer_median_complaints_per_100_apts,
+           r.bc_violations, r.bc_rate::float8 AS bc_per_100_apts,
+           r.bc_percentile AS bc_percentile,
+           s.median_bc_rate AS peer_median_bc_per_100_apts
+    FROM target t
+    JOIN ranked r ON r.building_id = t.building_id
+    CROSS JOIN peer_stats s
+  `, [buildingId, tolerance, startDate, endDate]);
+  if (!result.rows.length) {
+    return res.status(404).json({ error: 'Building not found or has no apartment count' });
+  }
+  res.json(result.rows[0]);
+}));
 
 module.exports = router;
