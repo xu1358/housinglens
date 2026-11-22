@@ -279,6 +279,72 @@ Example request:
 /api/buildings/790/complaints?start_date=2023-01-01&end_date=2025-12-31&limit=10&offset=0
 ```
 
+### Q4 - Complaint Counts
+
+`GET /api/buildings/:buildingId/complaints/monthly` supports the monthly trend 
+chart on the building profile page. The required `buildilngId` path parameter follows 
+the Q2 rules. It accepts the following query parameters.
+
+| Query parameter | Type | Required | Description | 
+| --- | --- | --- | --- |
+| `start_date` | Date string | No | Inclusive beginning of the trend | 
+| `end_date` | Date string | No | Inclusive end of the trend |
+
+Dates follow the shared date rules above. Each row counts the building's 
+complaints received that month, ordered oldest first. MOnths with no complaints 
+for the building appear with a zero count. 
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `month` | String | Month in `YYYY-MM` format |
+| `monthly_complaints` | String | Complaints received that month |
+
+```text
+/api/buildings/790/complaints/monthly?start_date=2024-01-01&end_date=2024-12-31
+```
+### Q5 — Complaints by category
+
+`GET /api/buildings/:buildingId/complaints/by-category` supports the category
+breakdown on the building profile page. The required `buildingId` path
+parameter follows the Q2 rules. There are no query parameters.
+
+Duplicate problems are excluded. Results are ordered by complaint count,
+highest first.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `major_category` | String | Problem category |
+| `complaints` | String | Distinct complaint count |
+| `problems` | String | Problem count |
+| `most_recent` | Date string | Most recent complaint date |
+
+```text
+/api/buildings/790/complaints/by-category
+```
+
+### Q6 — Persistent violation buildings
+
+`GET /api/analytics/persistent-violations` supports highlighting buildings
+with recurring problems. There are no query parameters.
+
+Returns active buildings with at least five Class B/C violations inspected in
+2023 and none marked Close, plus their 2025 complaint counts. Results are
+ordered by 2023 violation count, then 2025 complaints, highest first.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `building_id` | String | Building identifier |
+| `house_number`, `street_name` | String | Recorded address |
+| `boro` | String | Borough |
+| `zip` | String | ZIP code |
+| `bc_violations_2023` | String | Class B/C violations inspected in 2023 |
+| `complaints_2025` | String | Distinct complaints received in 2025 |
+
+```text
+/api/analytics/persistent-violations
+```
+
+
 ### Q7 — ZIP rankings
 
 `GET /api/analytics/zip/:zip/rankings` supports neighborhood rankings with
@@ -347,6 +413,32 @@ building ID.
 
 ```text
 /api/buildings/shortlist?zip=10003&heat_max=5&plumbing_max=3&safety_max=6&limit=10
+```
+
+### Q10 — ZIP benchmarks
+
+`GET /api/analytics/zip/:zip/benchmarks` supports benchmarking buildings
+against their ZIP code. The required `zip` path parameter is a five-digit
+string. There are no query parameters.
+
+Only active buildings with lifecycle Building and positive apartment counts
+qualify. Percentiles range from 0 to 1 within the ZIP, where higher means
+worse relative to building size. Results are ordered by complaint percentile,
+highest first.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `building_id` | String | Building identifier |
+| `house_number`, `street_name` | String | Recorded address |
+| `zip` | String | ZIP code |
+| `apts` | Integer | Apartment count |
+| `complaint_rate` | Number | Complaints per 100 apartments |
+| `complaint_percentile` | Number | Complaint rate percentile within the ZIP |
+| `bc_rate` | Number | Class B/C violations per 100 apartments |
+| `bc_percentile` | Number | Class B/C rate percentile within the ZIP |
+
+```text
+/api/analytics/zip/11697/benchmarks
 ```
 
 The six implemented queries use the existing route groups. Their current
