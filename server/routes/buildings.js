@@ -141,13 +141,15 @@ router.get('/:buildingId/complaints', params.asyncHandler(async (req, res) => {
 // TODO GET /:buildingId/complaints/monthly — Q4: Monthly complaint counts
 
 router.get('/:buildingId/complaints/monthly', params.asyncHandler(async (req, res) => {
-  const buildingId = params.buildingId(req.params.buildingId)
+  const buildingId = params.buildingId(req.params.buildingId);
+
+  // check the building even exists for a more descriptive error code instead of a bunch of 0s for complaint count
   const exists = await getPool().query(
     'SELECT 1 FROM public.building WHERE building_id = $1', [buildingId]);
   if (exists.rowCount === 0) {
     return res.status(404).json({ error: 'Building not found' });
   }
-  const {startDate, endDate} = params.filters(req.query)
+  const {startDate, endDate} = params.filters(req.query);
   const result = await getPool().query(`
     SELECT to_char(received_date, 'YYYY-MM') AS month,
             COUNT(*) FILTER (WHERE building_id = $1) AS monthly_complaints
@@ -155,10 +157,34 @@ router.get('/:buildingId/complaints/monthly', params.asyncHandler(async (req, re
     WHERE received_date >= $2::date AND received_date <= $3::date
     GROUP BY month
     ORDER BY month
-  `, [buildingId, startDate, endDate])
-  res.json(result.rows)
+  `, [buildingId, startDate, endDate]);
+  res.json(result.rows);
 }))
+
 // TODO GET /:buildingId/complaints/by-category — Q5: Complaint and problem counts by category
+
+router.get('/:buildingId/complaints/by-category', params.asyncHandler(async (req, res) => {
+  const buildingId = params.buildingId(req.params.buildingId);
+  // check the building even exists for a more descriptive error code instead of a bunch of 0s
+  const exists = await getPool().query(
+    'SELECT 1 FROM public.building WHERE building_id = $1', [buildingId]);
+  if (exists.rowCount === 0) {
+    return res.status(404).json({ error: 'Building not found' });
+  }
+
+  const result = await getPool().query(`
+    SELECT p.major_category, COUNT(DISTINCT c.complaint_id) AS complaints, 
+            COUNT(*) AS problems, 
+            to_char(MAX(c.received_date), 'YYYY-MM-DD') AS most_recent
+    FROM public.complaint c
+    JOIN public.problem p ON c.complaint_id = p.complaint_id
+    WHERE c.building_id = $1
+      AND p.problem_duplicate_flag <> 'Y'
+    GROUP BY p.major_category
+    ORDER BY complaints DESC;
+    `, [buildingId]);
+  res.json(result.rows);
+}));
 
 
 // TODO GET /:buildingId/violations — Milestone 2: Filterable violation history
