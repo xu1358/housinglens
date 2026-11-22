@@ -115,7 +115,28 @@ router.get('/:buildingId', params.asyncHandler(async (req, res) => {
 
 // TODO GET /:buildingId/complaints — Q3: Complaint and problem history
 // TODO GET /:buildingId/complaints/monthly — Q4: Monthly complaint counts
+
+router.get('/:buildingId/complaints/monthly', params.asyncHandler(async (req, res) => {
+  const buildingId = params.buildingId(req.params.buildingId)
+  const exists = await getPool().query(
+    'SELECT 1 FROM public.building WHERE building_id = $1', [buildingId]);
+  if (exists.rowCount === 0) {
+    return res.status(404).json({ error: 'Building not found' });
+  }
+  const {startDate, endDate} = params.filters(req.query)
+  const result = await getPool().query(`
+    SELECT to_char(received_date, 'YYYY-MM') AS month,
+            COUNT(*) FILTER (WHERE building_id = $1) AS monthly_complaints
+    FROM public.complaint
+    WHERE received_date >= $2::date AND received_date <= $3::date
+    GROUP BY month
+    ORDER BY month
+  `, [buildingId, startDate, endDate])
+  res.json(result.rows)
+}))
 // TODO GET /:buildingId/complaints/by-category — Q5: Complaint and problem counts by category
+
+
 // TODO GET /:buildingId/violations — Milestone 2: Filterable violation history
 
 module.exports = router;
