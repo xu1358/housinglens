@@ -49,7 +49,7 @@ stop and restart the server to load your changes. For automatic restarts,
 use `npm run dev --prefix server`. If watch mode reports `EMFILE` or
 `too many open files`, use `npm start --prefix server`.
 
-The health endpoint is available immediately. Q1, Q2, Q7, and Q8 are implemented
+The health endpoint is available immediately. Q1, Q2,Q3, Q7, Q8, and Q9 are implemented
 and use the database. The remaining planned routes appear as TODO comments
 in `server/routes/`. See the route map and API specification below.
 
@@ -92,7 +92,7 @@ and the existing Python connection check.
 `server.js` mounts the API under `/api`. `routes/index.js` groups routes by
 feature. Add the handlers to their feature modules as each query is wired up.
 The route paths below are the proposed starting point for the Milestone 4 API
-specification. Q1, Q2, Q7, and Q8 are implemented. The other query routes
+specification. Q1, Q2, Q3, Q7, Q8, and Q9 are implemented. The other query routes
 remain TODO comments in their feature modules.
 
 | Source | GET path | Purpose |
@@ -138,7 +138,7 @@ BIGINT parsing to preserve precision.
 
 ## Implemented API specification
 
-All four routes use GET and return JSON. Path and query parameters arrive as
+All six routes use GET and return JSON. Path and query parameters arrive as
 strings and are validated before executing parameterized SQL. Invalid inputs
 return HTTP 400 with `{"error":"description"}`. Database failures return HTTP
 500 with `{"error":"Could not retrieve data"}`. Successful responses use HTTP
@@ -349,6 +349,6 @@ building ID.
 /api/buildings/shortlist?zip=10003&heat_max=5&plumbing_max=3&safety_max=6&limit=10
 ```
 
-The four implemented queries use the existing route groups. Their current
+The six implemented queries use the existing route groups. Their current
 inputs can be supplied directly by the client. Remaining query routes in the
 route map are still pending for the complete Milestone 4 submission.
