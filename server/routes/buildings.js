@@ -113,7 +113,31 @@ router.get('/:buildingId', params.asyncHandler(async (req, res) => {
   res.json(result.rows[0]);
 }));
 
-// TODO GET /:buildingId/complaints — Q3: Complaint and problem history
+// Q3: Complaint history with one row per non-duplicate problem.
+// Dates are inclusive. IDs break date ties so pagination has a stable order.
+router.get('/:buildingId/complaints', params.asyncHandler(async (req, res) => {
+  const buildingId = params.buildingId(req.params.buildingId);
+  const { startDate, endDate } = params.dateRange(req.query);
+  const { limit, offset } = params.pagination(req.query);
+
+  const result = await getPool().query(`
+    SELECT c.complaint_id,
+           to_char(c.received_date, 'YYYY-MM-DD') AS received_date,
+           c.complaint_status, p.problem_id,
+           p.major_category, p.minor_category,
+           p.problem_status, p.status_description
+    FROM public.complaint c
+    JOIN public.problem p ON p.complaint_id = c.complaint_id
+    WHERE c.building_id = $1::bigint
+      AND c.received_date BETWEEN $2::date AND $3::date
+      AND p.problem_duplicate_flag = 'N'
+    ORDER BY c.received_date DESC, c.complaint_id DESC, p.problem_id DESC
+    LIMIT $4 OFFSET $5
+  `, [buildingId, startDate, endDate, limit, offset]);
+
+  res.json(result.rows);
+}));
+
 // TODO GET /:buildingId/complaints/monthly — Q4: Monthly complaint counts
 // TODO GET /:buildingId/complaints/by-category — Q5: Complaint and problem counts by category
 // TODO GET /:buildingId/violations — Milestone 2: Filterable violation history

@@ -226,6 +226,59 @@ inactive buildings when requested by ID.
 /api/buildings/790
 ```
 
+### Q3 — Complaint and problem history
+
+`GET /api/buildings/:buildingId/complaints` returns complaints and their
+non-duplicate problems for one building within a date range.
+
+| Path parameter | Type | Required | Description |
+| --- | --- | --- | --- |
+| `buildingId` | Integer string | Yes | Positive building ID within the PostgreSQL BIGINT range |
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `start_date` | Date string | No | `2023-01-01` | Inclusive first complaint received date |
+| `end_date` | Date string | No | `2025-12-31` | Inclusive last complaint received date |
+| `limit` | Integer | No | 50 | Maximum problem rows to return, from 1 to 200 |
+| `offset` | Integer | No | 0 | Problem rows to skip, from 0 to 2147483647 |
+
+Dates must be valid `YYYY-MM-DD` values within 2023–2025.
+The start date must be on or before the end date.
+
+The query joins Complaint and Problem by complaint ID and includes only
+problems with `problem_duplicate_flag = 'N'`. Results are ordered by
+received date descending, then complaint ID descending, then problem ID
+descending.
+
+Each returned object represents one Problem. A Complaint can appear in
+multiple rows, and pagination can split its Problems across pages.
+The returned row count is not a distinct complaint count.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `complaint_id` | String | Original complaint ID |
+| `received_date` | Date string | Received date in `YYYY-MM-DD` format |
+| `complaint_status` | String | `OPEN` or `CLOSE` |
+| `problem_id` | String | Original problem ID |
+| `major_category` | String or null | Problem's major category |
+| `minor_category` | String or null | Problem's minor category |
+| `problem_status` | String | `OPEN` or `CLOSE` |
+| `status_description` | String or null | Source status description |
+
+IDs remain strings to preserve BIGINT precision. Statuses reflect the
+imported snapshot.
+
+- `200`: Returns an array. No matching records returns `[]`, including
+  a validly formatted building ID that does not exist.
+- `400`: Invalid building ID, date range, or pagination parameters.
+- `500`: Database query failure, using the shared error response.
+
+Example request:
+
+```text
+/api/buildings/790/complaints?start_date=2023-01-01&end_date=2025-12-31&limit=10&offset=0
+```
+
 ### Q7 — ZIP rankings
 
 `GET /api/analytics/zip/:zip/rankings` supports neighborhood rankings with
