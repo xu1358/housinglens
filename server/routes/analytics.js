@@ -4,8 +4,6 @@ const params = require('./parameters');
 
 const router = express.Router();
 
-// TODO GET /persistent-violations — Q6: Unresolved Class B/C violations and later complaints
-
 // Q7: Rank buildings within a zip by complaint and violation rates
 // user can choose the zip, date range, and apartment count range
 // we then rank the full set first then limit/offset are added for pagination
@@ -58,6 +56,72 @@ router.get('/zip/:zip/rankings', params.asyncHandler(async (req, res) => {
   res.json(result.rows);
 }));
 
-// TODO GET /zip/:zip/benchmarks — Q10: ZIP peer percentiles
+// Q11: Monthly complaint and Class B/C violation trends for a borough and/or ZIP
+// user picks the area, date range, and (optionally) which problem categories to count
+// every month in the range is returned, with zeros for months that had no activity
+router.get('/trends', params.asyncHandler(async (req, res) => {
+  const borough = params.borough(req.query.borough);
+  const zip = params.zip(req.query.zip);
+  if (borough === null && zip === null) params.invalid('borough or zip is required');
+  const startDate = params.date(req.query.start_date, 'start_date', '2023-01-01');
+  const endDate = params.date(req.query.end_date, 'end_date', '2025-12-31');
+  if (startDate > endDate) params.invalid('start_date must be on or before end_date');
+  const categories = params.categories(req.query.categories);
+
+  const result = await getPool().query(`
+    WITH area AS (
+      SELECT building_id, legal_class_a AS apartments
+      FROM public.building
+      WHERE record_status = 'Active' AND lifecycle = 'Building'
+        AND ($1::text IS NULL OR boro = $1)
+        AND ($2::text IS NULL OR zip = $2)
+    ), area_totals AS (
+      SELECT COUNT(*) AS buildings,
+             COALESCE(SUM(apartments) FILTER (WHERE apartments > 0), 0) AS apartments
+      FROM area
+    ), months AS (
+      SELECT generate_series(date_trunc('month', $3::date), date_trunc('month', $4::date),
+                             interval '1 month')::date AS month_start
+    ), monthly_complaints AS (
+      SELECT date_trunc('month', c.received_date)::date AS month_start,
+             COUNT(DISTINCT c.complaint_id) AS complaints,
+             COUNT(DISTINCT c.complaint_id) FILTER (WHERE a.apartments > 0) AS rated_complaints,
+             COUNT(*) AS problems,
+             COUNT(DISTINCT c.building_id) AS buildings_with_complaints
+      FROM public.complaint c
+      JOIN area a ON a.building_id = c.building_id
+      JOIN public.problem p ON p.complaint_id = c.complaint_id
+      WHERE c.received_date BETWEEN $3::date AND $4::date
+        AND p.problem_duplicate_flag <> 'Y'
+        AND ($5::text[] IS NULL OR p.major_category = ANY($5))
+      GROUP BY 1
+    ), monthly_violations AS (
+      SELECT date_trunc('month', v.inspection_date)::date AS month_start,
+             COUNT(*) FILTER (WHERE v.violation_class = 'B') AS class_b,
+             COUNT(*) FILTER (WHERE v.violation_class = 'C') AS class_c
+      FROM public.violation v
+      JOIN area a ON a.building_id = v.building_id
+      WHERE v.violation_class IN ('B', 'C')
+        AND v.inspection_date BETWEEN $3::date AND $4::date
+      GROUP BY 1
+    )
+    SELECT to_char(m.month_start, 'YYYY-MM') AS month,
+           COALESCE(mc.complaints, 0) AS complaints,
+           COALESCE(mc.problems, 0) AS problems,
+           COALESCE(mc.buildings_with_complaints, 0) AS buildings_with_complaints,
+           COALESCE(mv.class_b, 0) AS class_b,
+           COALESCE(mv.class_c, 0) AS class_c,
+           (100.0 * COALESCE(mc.rated_complaints, 0) / NULLIF(t.apartments, 0))::float8
+             AS complaints_per_100_apts,
+           t.buildings AS area_buildings,
+           t.apartments AS area_apartments
+    FROM months m
+    CROSS JOIN area_totals t
+    LEFT JOIN monthly_complaints mc ON mc.month_start = m.month_start
+    LEFT JOIN monthly_violations mv ON mv.month_start = m.month_start
+    ORDER BY m.month_start
+  `, [borough, zip, startDate, endDate, categories]);
+  res.json(result.rows);
+}));
 
 module.exports = router;
