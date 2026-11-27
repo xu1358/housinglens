@@ -281,6 +281,80 @@ Example request:
 /api/buildings/790/complaints?start_date=2023-01-01&end_date=2025-12-31&limit=10&offset=0
 ```
 
+### Q4 — Monthly complaint trend
+
+`GET /api/buildings/:buildingId/complaints/monthly` supports the monthly trend
+chart on the building profile page. The required `buildingId` path parameter
+follows the Q2 rules. It accepts the following query parameters.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `start_date` | Date string | No | `2023-01-01` | Inclusive beginning of the trend |
+| `end_date` | Date string | No | `2025-12-31` | Inclusive end of the trend |
+
+Dates follow the shared date rules above. Each month counts distinct
+complaints with at least one non-duplicate problem. Every month in the range
+is returned, including months with zero complaints, ordered oldest first.
+An unknown building returns HTTP 404 with `{"error":"Building not found"}`.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `month` | String | Month in `YYYY-MM` format |
+| `monthly_complaints` | String | Distinct complaints received that month |
+
+```text
+/api/buildings/790/complaints/monthly?start_date=2024-01-01&end_date=2024-12-31
+```
+
+### Q5 — Complaints by category
+
+`GET /api/buildings/:buildingId/complaints/by-category` supports the category
+breakdown on the building profile page. The required `buildingId` path
+parameter follows the Q2 rules. There are no query parameters.
+
+Problems flagged as duplicates are excluded. A complaint with problems in
+several categories counts once in each of those categories. Results are
+ordered by complaint count, highest first. A building with no complaints
+returns an empty array. An unknown building returns HTTP 404 with
+`{"error":"Building not found"}`.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `major_category` | String or null | Problem category, such as HEAT/HOT WATER |
+| `complaints` | String | Distinct complaints with a problem in this category |
+| `problems` | String | Non-duplicate problems in this category |
+| `most_recent` | Date string | Most recent complaint date in this category |
+
+```text
+/api/buildings/790/complaints/by-category
+```
+
+### Q6 — Persistent violation buildings
+
+`GET /api/analytics/persistent-violations` supports highlighting buildings
+with recurring problems on the neighborhood page. There are no query
+parameters.
+
+Returns active buildings with lifecycle Building that received at least five
+Class B or C violations inspected in 2023 and have none of them marked Close.
+For each, it counts distinct complaints with non-duplicate problems received
+in 2025, to show whether problems are still being reported. Buildings with no
+2025 complaints receive zero. Results are ordered by 2023 Class B/C violation
+count, then 2025 complaint count, both highest first.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `building_id` | String | Building identifier |
+| `house_number`, `street_name` | String or null | Recorded address |
+| `boro` | String | Borough |
+| `zip` | String or null | ZIP code |
+| `bc_violations_2023` | String | Class B/C violations inspected in 2023 |
+| `complaints_2025` | String | Distinct complaints received in 2025 |
+
+```text
+/api/analytics/persistent-violations
+```
+
 ### Q7 — ZIP rankings
 
 `GET /api/analytics/zip/:zip/rankings` supports neighborhood rankings with
@@ -349,6 +423,36 @@ building ID.
 
 ```text
 /api/buildings/shortlist?zip=10003&heat_max=5&plumbing_max=3&safety_max=6&limit=10
+```
+
+
+### Q10 — ZIP benchmarks
+
+`GET /api/analytics/zip/:zip/benchmarks` supports benchmarking saved buildings
+against their ZIP code. The required `zip` path parameter is a five-digit
+string. There are no query parameters.
+
+Only active buildings with lifecycle Building and positive apartment counts
+qualify. Rates count distinct complaints with non-duplicate problems and all
+imported Class B/C violations, each per 100 apartments and rounded.
+Percentiles use `PERCENT_RANK` within the ZIP, from 0 (lowest rate) to 1
+(highest rate), so higher means worse relative to building size. Results are
+ordered by complaint percentile, highest first. A ZIP with no qualifying
+buildings returns an empty array.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `building_id` | String | Building identifier |
+| `house_number`, `street_name` | String or null | Recorded address |
+| `zip` | String | ZIP code |
+| `apts` | Integer | Legal Class A apartment count |
+| `complaint_rate` | Number | Complaints per 100 apartments |
+| `complaint_percentile` | Number | Complaint rate percentile within the ZIP |
+| `bc_rate` | Number | Class B/C violations per 100 apartments |
+| `bc_percentile` | Number | Class B/C rate percentile within the ZIP |
+
+```text
+/api/analytics/zip/11697/benchmarks
 ```
 
 ### Q11 — Area monthly trends
