@@ -44,6 +44,9 @@ CREATE TABLE public.problem (
         CHECK (problem_duplicate_flag IN ('Y', 'N'))
 );
 
+CREATE INDEX IF NOT EXISTS idx_problem_complaint
+    ON public.problem (complaint_id, problem_duplicate_flag);
+
 CREATE TABLE public.violation (
     violation_id BIGINT PRIMARY KEY CHECK (violation_id > 0),
     building_id BIGINT NOT NULL REFERENCES public.building (building_id),
@@ -56,6 +59,9 @@ CREATE TABLE public.violation (
     violation_status VARCHAR(10) NOT NULL
         CHECK (violation_status IN ('Open', 'Close'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_violation_bldg 
+    ON public.violation (building_id, violation_class, inspection_date);
 
 COMMENT ON COLUMN public.building.legal_class_a IS
     'Apartment count. Rates require a non-NULL value greater than zero.';
