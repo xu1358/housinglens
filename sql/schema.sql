@@ -70,6 +70,17 @@ CREATE INDEX idx_problem_complaint_category_nodup
     ON public.problem (complaint_id, major_category)
     WHERE problem_duplicate_flag <> 'Y';
 
+-- Q6: Read Class B/C violations by inspection date, including closure status.
+CREATE INDEX idx_violation_bc_date_building
+    ON public.violation (inspection_date, building_id)
+    INCLUDE (violation_status)
+    WHERE violation_class IN ('B', 'C');
+
+-- Q9: Group non-duplicate problems by major and minor category.
+CREATE INDEX idx_problem_categories_nodup
+    ON public.problem (major_category, minor_category)
+    WHERE problem_duplicate_flag IS DISTINCT FROM 'Y';
+
 
 COMMENT ON COLUMN public.building.legal_class_a IS
     'Apartment count. Rates require a non-NULL value greater than zero.';
