@@ -63,6 +63,14 @@ CREATE TABLE public.violation (
 CREATE INDEX IF NOT EXISTS idx_violation_bldg 
     ON public.violation (building_id, violation_class, inspection_date);
 
+CREATE INDEX idx_complaint_building_date
+    ON public.complaint (building_id, received_date, complaint_id);
+
+CREATE INDEX idx_problem_complaint_category_nodup
+    ON public.problem (complaint_id, major_category)
+    WHERE problem_duplicate_flag <> 'Y';
+
+
 COMMENT ON COLUMN public.building.legal_class_a IS
     'Apartment count. Rates require a non-NULL value greater than zero.';
 COMMENT ON COLUMN public.building.legal_class_b IS

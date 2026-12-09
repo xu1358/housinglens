@@ -59,6 +59,7 @@ router.get('/shortlist', params.asyncHandler(async (req, res) => {
       JOIN public.problem p ON p.complaint_id = c.complaint_id
       JOIN category_limits cl ON cl.major_category = p.major_category
       WHERE p.problem_duplicate_flag <> 'Y'
+        AND p.major_category IN ('HEAT/HOT WATER', 'PLUMBING', 'SAFETY')
         AND c.received_date BETWEEN $2::date AND $3::date
       GROUP BY c.building_id, p.major_category, cl.max_rate
     )
