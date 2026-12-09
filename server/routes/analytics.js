@@ -4,6 +4,94 @@ const params = require('./parameters');
 
 const router = express.Router();
 
+// Q6: Buildings with recurring violations and no closed 2023 Class B/C violations
+router.get('/persistent-violations', params.asyncHandler(async (req, res) => {
+  const borough = params.borough(req.query.borough);
+  const zip = params.zip(req.query.zip);
+  const { limit, offset } = params.pagination(req.query);
+  const result = await getPool().query(`
+    WITH v2023 AS (
+      SELECT building_id, COUNT(*) AS bc_violations_2023
+      FROM public.violation
+      WHERE violation_class IN ('B', 'C')
+        AND inspection_date >= DATE '2023-01-01'
+        AND inspection_date < DATE '2024-01-01'
+      GROUP BY building_id
+      HAVING COUNT(*) >= 5
+        AND COUNT(*) FILTER (WHERE violation_status = 'Close') = 0
+    ), recent_complaints AS (
+      SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS complaints_2025
+      FROM public.complaint c
+      JOIN v2023 v ON v.building_id = c.building_id
+      JOIN public.problem p ON p.complaint_id = c.complaint_id
+      WHERE c.received_date >= DATE '2025-01-01'
+        AND c.received_date < DATE '2026-01-01'
+        AND p.problem_duplicate_flag <> 'Y'
+      GROUP BY c.building_id
+    )
+    SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip,
+           v.bc_violations_2023, COALESCE(r.complaints_2025, 0) AS complaints_2025
+    FROM v2023 v
+    JOIN public.building b ON b.building_id = v.building_id
+    LEFT JOIN recent_complaints r ON r.building_id = v.building_id
+    WHERE b.record_status = 'Active' AND b.lifecycle = 'Building'
+      AND ($1::text IS NULL OR b.boro = $1)
+      AND ($2::text IS NULL OR b.zip = $2)
+    ORDER BY v.bc_violations_2023 DESC, complaints_2025 DESC, b.building_id
+    LIMIT $3 OFFSET $4
+  `, [borough, zip, limit, offset]);
+  res.json(result.rows);
+}));
+
+// Q10: Rank rates against other active buildings in the selected zip.
+// where all imported complaints and Class B/C violations contribute to the rates.
+router.get('/zip/:zip/benchmarks', params.asyncHandler(async (req, res) => {
+  const zip = params.zip(req.params.zip, true);
+  const { limit, offset } = params.pagination(req.query);
+  const result = await getPool().query(`
+    WITH buildings AS (
+      SELECT building_id, house_number, street_name, zip, legal_class_a AS apts
+      FROM public.building
+      WHERE zip = $1 AND legal_class_a > 0
+        AND record_status = 'Active' AND lifecycle = 'Building'
+    ), complaints AS (
+      SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS n
+      FROM public.complaint c
+      JOIN buildings b ON b.building_id = c.building_id
+      JOIN public.problem p ON p.complaint_id = c.complaint_id
+      WHERE p.problem_duplicate_flag <> 'Y'
+      GROUP BY c.building_id
+    ), violations AS (
+      SELECT v.building_id, COUNT(*) AS n
+      FROM public.violation v
+      JOIN buildings b ON b.building_id = v.building_id
+      WHERE v.violation_class IN ('B', 'C')
+      GROUP BY v.building_id
+    ), rates AS (
+      SELECT b.*,
+             100.0 * COALESCE(c.n, 0) / b.apts AS complaint_rate,
+             100.0 * COALESCE(v.n, 0) / b.apts AS bc_rate
+      FROM buildings b
+      LEFT JOIN complaints c ON c.building_id = b.building_id
+      LEFT JOIN violations v ON v.building_id = b.building_id
+    ), ranked AS (
+      SELECT r.*,
+             PERCENT_RANK() OVER (PARTITION BY zip ORDER BY complaint_rate) AS complaint_percentile,
+             PERCENT_RANK() OVER (PARTITION BY zip ORDER BY bc_rate) AS bc_percentile
+      FROM rates r
+    )
+    SELECT building_id, house_number, street_name, zip, apts,
+           ROUND(complaint_rate, 2)::float8 AS complaint_rate,
+           complaint_percentile,
+           ROUND(bc_rate, 2)::float8 AS bc_rate,
+           bc_percentile
+    FROM ranked
+    ORDER BY complaint_percentile DESC, building_id
+    LIMIT $2 OFFSET $3
+  `, [zip, limit, offset]);
+  res.json(result.rows);
+}));
+
 // Q7: Rank buildings within a zip by complaint and violation rates
 // user can choose the zip, date range, and apartment count range
 // we then rank the full set first then limit/offset are added for pagination

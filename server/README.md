@@ -332,15 +332,22 @@ returns an empty array. An unknown building returns HTTP 404 with
 ### Q6 — Persistent violation buildings
 
 `GET /api/analytics/persistent-violations` supports highlighting buildings
-with recurring problems on the neighborhood page. There are no query
-parameters.
+with recurring problems on the neighborhood page. Optional query parameters:
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `borough` | All | Borough name, case-insensitive |
+| `zip` | All | Five-digit ZIP; combined with borough when both are supplied |
+| `limit` | `50` | Page size, from 1 to 200 |
+| `offset` | `0` | Nonnegative integer pagination offset |
 
 Returns active buildings with lifecycle Building that received at least five
 Class B or C violations inspected in 2023 and have none of them marked Close.
 For each, it counts distinct complaints with non-duplicate problems received
 in 2025, to show whether problems are still being reported. Buildings with no
 2025 complaints receive zero. Results are ordered by 2023 Class B/C violation
-count, then 2025 complaint count, both highest first.
+count, then 2025 complaint count, both highest first, with building ID breaking
+ties. Pagination is applied after filtering and ordering.
 
 | Response field | Type | Description |
 | --- | --- | --- |
@@ -352,7 +359,7 @@ count, then 2025 complaint count, both highest first.
 | `complaints_2025` | String | Distinct complaints received in 2025 |
 
 ```text
-/api/analytics/persistent-violations
+/api/analytics/persistent-violations?borough=BROOKLYN&limit=50&offset=0
 ```
 
 ### Q7 — ZIP rankings
@@ -430,14 +437,17 @@ building ID.
 
 `GET /api/analytics/zip/:zip/benchmarks` supports benchmarking saved buildings
 against their ZIP code. The required `zip` path parameter is a five-digit
-string. There are no query parameters.
+string. Optional `limit` (default 50, range 1–200) and `offset` (default 0,
+nonnegative integer) query parameters control pagination.
 
 Only active buildings with lifecycle Building and positive apartment counts
 qualify. Rates count distinct complaints with non-duplicate problems and all
 imported Class B/C violations, each per 100 apartments and rounded.
 Percentiles use `PERCENT_RANK` within the ZIP, from 0 (lowest rate) to 1
 (highest rate), so higher means worse relative to building size. Results are
-ordered by complaint percentile, highest first. A ZIP with no qualifying
+ordered by complaint percentile, highest first, with building ID breaking ties.
+Percentiles are calculated across all qualifying buildings in the ZIP before
+pagination. A ZIP with no qualifying
 buildings returns an empty array.
 
 | Response field | Type | Description |
@@ -452,7 +462,7 @@ buildings returns an empty array.
 | `bc_percentile` | Number | Class B/C rate percentile within the ZIP |
 
 ```text
-/api/analytics/zip/11697/benchmarks
+/api/analytics/zip/11697/benchmarks?limit=50&offset=0
 ```
 
 ### Q11 — Area monthly trends
