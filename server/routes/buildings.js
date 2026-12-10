@@ -207,15 +207,19 @@ router.get('/:buildingId/peers', params.asyncHandler(async (req, res) => {
       JOIN target t ON b.zip = t.zip
       WHERE b.record_status = 'Active' AND b.lifecycle = 'Building'
         AND b.legal_class_a BETWEEN t.min_apartments AND t.max_apartments
-      UNION
+        AND b.building_id <> t.building_id
+      UNION ALL
       SELECT building_id, apartments FROM target
     ), complaints AS (
       SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS n
       FROM public.complaint c
       JOIN peer_group g ON g.building_id = c.building_id
-      JOIN public.problem p ON p.complaint_id = c.complaint_id
       WHERE c.received_date BETWEEN $3::date AND $4::date
-        AND p.problem_duplicate_flag <> 'Y'
+        AND EXISTS (
+          SELECT 1 FROM public.problem p 
+          WHERE p.complaint_id = c.complaint_id
+            AND p.problem_duplicate_flag <> 'Y'
+        )
       GROUP BY c.building_id
     ), violations AS (
       SELECT v.building_id, COUNT(*) AS n

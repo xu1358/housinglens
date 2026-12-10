@@ -135,7 +135,7 @@ FROM public.building
 WHERE record_status = 'Active' AND lifecycle = 'Building'
 GROUP BY boro, zip;
 
--- Q12: Find active peer buildings in a zip within class A
+-- Q12: Find active peer buildings in a zip with similar apartment count
 CREATE INDEX idx_building_active_zip_apts
     ON public.building (zip, legal_class_a)
     WHERE record_status = 'Active' AND lifecycle = 'Building';
