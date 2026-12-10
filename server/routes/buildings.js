@@ -136,7 +136,7 @@ router.get('/:buildingId/complaints', params.asyncHandler(async (req, res) => {
   res.json(result.rows);
 }));
 
-
+// Q4: Monthly complaint counts
 router.get('/:buildingId/complaints/monthly', params.asyncHandler(async (req, res) => {
   const buildingId = params.buildingId(req.params.buildingId);
 
