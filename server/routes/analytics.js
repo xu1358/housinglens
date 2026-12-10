@@ -144,6 +144,17 @@ router.get('/zip/:zip/rankings', params.asyncHandler(async (req, res) => {
   res.json(result.rows);
 }));
 
+
+
+function isMonthStart(date) {
+  return date.endsWith('-01');
+}
+
+function isMonthEnd(date) {
+  const [year, month, day] = date.split('-').map(Number);
+  return day === new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
 // Q11: Monthly complaint and Class B/C violation trends for a borough and/or ZIP
 // user picks the area, date range, and (optionally) which problem categories to count
 // every month in the range is returned, with zeros for months that had no activity
@@ -155,61 +166,105 @@ router.get('/trends', params.asyncHandler(async (req, res) => {
   const endDate = params.date(req.query.end_date, 'end_date', '2025-12-31');
   if (startDate > endDate) params.invalid('start_date must be on or before end_date');
   const categories = params.categories(req.query.categories);
+  const useCache = categories === null && isMonthStart(startDate) && isMonthEnd(endDate);
 
-  const result = await getPool().query(`
-    WITH area AS (
-      SELECT building_id, legal_class_a AS apartments
-      FROM public.building
-      WHERE record_status = 'Active' AND lifecycle = 'Building'
-        AND ($1::text IS NULL OR boro = $1)
-        AND ($2::text IS NULL OR zip = $2)
-    ), area_totals AS (
-      SELECT COUNT(*) AS buildings,
-             COALESCE(SUM(apartments) FILTER (WHERE apartments > 0), 0) AS apartments
-      FROM area
-    ), months AS (
-      SELECT generate_series(date_trunc('month', $3::date), date_trunc('month', $4::date),
-                             interval '1 month')::date AS month_start
-    ), monthly_complaints AS (
-      SELECT date_trunc('month', c.received_date)::date AS month_start,
-             COUNT(DISTINCT c.complaint_id) AS complaints,
-             COUNT(DISTINCT c.complaint_id) FILTER (WHERE a.apartments > 0) AS rated_complaints,
-             COUNT(*) AS problems,
-             COUNT(DISTINCT c.building_id) AS buildings_with_complaints
-      FROM public.complaint c
-      JOIN area a ON a.building_id = c.building_id
-      JOIN public.problem p ON p.complaint_id = c.complaint_id
-      WHERE c.received_date BETWEEN $3::date AND $4::date
-        AND p.problem_duplicate_flag <> 'Y'
-        AND ($5::text[] IS NULL OR p.major_category = ANY($5))
-      GROUP BY 1
-    ), monthly_violations AS (
-      SELECT date_trunc('month', v.inspection_date)::date AS month_start,
-             COUNT(*) FILTER (WHERE v.violation_class = 'B') AS class_b,
-             COUNT(*) FILTER (WHERE v.violation_class = 'C') AS class_c
-      FROM public.violation v
-      JOIN area a ON a.building_id = v.building_id
-      WHERE v.violation_class IN ('B', 'C')
-        AND v.inspection_date BETWEEN $3::date AND $4::date
-      GROUP BY 1
-    )
-    SELECT to_char(m.month_start, 'YYYY-MM') AS month,
-           COALESCE(mc.complaints, 0) AS complaints,
-           COALESCE(mc.problems, 0) AS problems,
-           COALESCE(mc.buildings_with_complaints, 0) AS buildings_with_complaints,
-           COALESCE(mv.class_b, 0) AS class_b,
-           COALESCE(mv.class_c, 0) AS class_c,
-           (100.0 * COALESCE(mc.rated_complaints, 0) / NULLIF(t.apartments, 0))::float8
-             AS complaints_per_100_apts,
-           t.buildings AS area_buildings,
-           t.apartments AS area_apartments
-    FROM months m
-    CROSS JOIN area_totals t
-    LEFT JOIN monthly_complaints mc ON mc.month_start = m.month_start
-    LEFT JOIN monthly_violations mv ON mv.month_start = m.month_start
-    ORDER BY m.month_start
-  `, [borough, zip, startDate, endDate, categories]);
+  let result;
+  if (useCache) {
+    result = await getPool().query(`
+      WITH area_totals AS (
+        SELECT COALESCE(SUM(buildings), 0)::bigint AS buildings,
+            COALESCE(SUM(apartments), 0)::bigint AS apartments
+        FROM public.mv_q11_area_size
+        WHERE ($1::text IS NULL OR boro = $1)
+          AND ($2::text IS NULL OR zip = $2)
+      ), months AS (
+        SELECT generate_series(date_trunc('month', $3::date), date_trunc('month', $4::date),
+            interval '1 month')::date AS month_start
+      ), monthly AS (
+        SELECT month_start,
+            SUM(complaints)::bigint AS complaints,
+            SUM(rated_complaints)::bigint AS rated_complaints,
+            SUM(problems)::bigint AS problems,
+            SUM(buildings_with_complaints)::bigint AS buildings_with_complaints,
+            SUM(class_b)::bigint AS class_b,
+            SUM(class_c)::bigint AS class_c
+        FROM public.mv_q11_monthly
+        WHERE ($1::text IS NULL OR boro = $1)
+          AND ($2::text IS NULL OR zip = $2)
+          AND month_start BETWEEN $3::date AND $4::date
+        GROUP BY month_start
+      )
+      SELECT to_char(m.month_start, 'YYYY-MM') AS month,
+          COALESCE(mo.complaints, 0) AS complaints,
+          COALESCE(mo.problems, 0) AS problems,
+          COALESCE(mo.buildings_with_complaints, 0) AS buildings_with_complaints,
+          COALESCE(mo.class_b, 0) AS class_b,
+          COALESCE(mo.class_c, 0) AS class_c,
+          (100.0 * COALESCE(mo.rated_complaints, 0) / NULLIF(t.apartments, 0))::float8
+            AS complaints_per_100_apts,
+          t.buildings AS area_buildings,
+          t.apartments AS area_apartments
+      FROM months m
+      CROSS JOIN area_totals t
+      LEFT JOIN monthly mo ON mo.month_start = m.month_start
+      ORDER BY m.month_start
+    `, [borough, zip, startDate, endDate])
+  } else { 
+      result = await getPool().query(`
+        WITH area AS (
+          SELECT building_id, legal_class_a AS apartments
+          FROM public.building
+          WHERE record_status = 'Active' AND lifecycle = 'Building'
+            AND ($1::text IS NULL OR boro = $1)
+            AND ($2::text IS NULL OR zip = $2)
+        ), area_totals AS (
+          SELECT COUNT(*) AS buildings,
+              COALESCE(SUM(apartments) FILTER (WHERE apartments > 0), 0) AS apartments
+          FROM area
+        ), months AS (
+          SELECT generate_series(date_trunc('month', $3::date), date_trunc('month', $4::date),
+              interval '1 month')::date AS month_start
+        ), monthly_complaints AS (
+          SELECT date_trunc('month', c.received_date)::date AS month_start,
+              COUNT(DISTINCT c.complaint_id) AS complaints,
+              COUNT(DISTINCT c.complaint_id) FILTER (WHERE a.apartments > 0) AS rated_complaints,
+              COUNT(*) AS problems,
+              COUNT(DISTINCT c.building_id) AS buildings_with_complaints
+          FROM public.complaint c
+          JOIN area a ON a.building_id = c.building_id
+          JOIN public.problem p ON p.complaint_id = c.complaint_id
+          WHERE c.received_date BETWEEN $3::date AND $4::date
+            AND p.problem_duplicate_flag <> 'Y'
+            AND ($5::text[] IS NULL OR p.major_category = ANY($5))
+          GROUP BY 1
+        ), monthly_violations AS (
+          SELECT date_trunc('month', v.inspection_date)::date AS month_start,
+              COUNT(*) FILTER (WHERE v.violation_class = 'B') AS class_b,
+              COUNT(*) FILTER (WHERE v.violation_class = 'C') AS class_c
+          FROM public.violation v
+          JOIN area a ON a.building_id = v.building_id
+          WHERE v.violation_class IN ('B', 'C')
+            AND v.inspection_date BETWEEN $3::date AND $4::date
+          GROUP BY 1
+        )
+        SELECT to_char(m.month_start, 'YYYY-MM') AS month,
+            COALESCE(mc.complaints, 0) AS complaints,
+            COALESCE(mc.problems, 0) AS problems,
+            COALESCE(mc.buildings_with_complaints, 0) AS buildings_with_complaints,
+            COALESCE(mv.class_b, 0) AS class_b,
+            COALESCE(mv.class_c, 0) AS class_c,
+            (100.0 * COALESCE(mc.rated_complaints, 0) / NULLIF(t.apartments, 0))::float8
+              AS complaints_per_100_apts,
+            t.buildings AS area_buildings,
+            t.apartments AS area_apartments
+        FROM months m
+        CROSS JOIN area_totals t
+        LEFT JOIN monthly_complaints mc ON mc.month_start = m.month_start
+        LEFT JOIN monthly_violations mv ON mv.month_start = m.month_start
+        ORDER BY m.month_start
+      `, [borough, zip, startDate, endDate, categories])
+  }
   res.json(result.rows);
-}));
 
+}))
 module.exports = router;
