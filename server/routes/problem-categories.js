@@ -14,7 +14,7 @@ router.get('/', params.asyncHandler(async (req, res) => {
        minor_category,
        COUNT(*) AS num_problems
     FROM public.problem
-    WHERE COALESCE(problem_duplicate_flag, 'N') <> 'Y'
+    WHERE problem_duplicate_flag IS DISTINCT FROM 'Y'
     GROUP BY major_category, minor_category
     ORDER BY num_problems DESC;
   `);

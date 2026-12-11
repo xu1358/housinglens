@@ -62,11 +62,12 @@ export default function Neighborhood() {
     isZip(area.zip),
   );
 
-  // ---------- Q6 persistent problem buildings (filtered to the area here) ----------
-  const persistent = useAsync((signal) => api.persistentViolations(signal), [], hasArea);
-  const persistentInArea = useMemo(() => (persistent.data ?? []).filter((r) =>
-    (!area.borough || r.boro?.toUpperCase() === area.borough) && (!isZip(area.zip) || r.zip === area.zip),
-  ), [persistent.data, area.borough, area.zip]);
+  // ---------- Q6 persistent problem buildings (area filter and paging done by the API) ----------
+  const persistent = useAsync((signal) => api.persistentViolations({
+    borough: area.borough, zip: isZip(area.zip) ? area.zip : '',
+    limit: PERSISTENT_PAGE, offset: persistentPage * PERSISTENT_PAGE,
+  }, signal), [area.borough, area.zip, persistentPage], hasArea);
+  const persistentRows = persistent.data ?? [];
 
   const areaName = [isZip(area.zip) ? `ZIP ${area.zip}` : null, area.borough ? titleCase(area.borough) : null]
     .filter(Boolean).join(', ');
@@ -205,10 +206,10 @@ export default function Neighborhood() {
                   alongside complaints received in 2025. Fixed periods; not affected by the dates above.
                 </p>
               </div>
-              <AsyncBlock state={persistent} empty={() => persistentInArea.length === 0}
+              <AsyncBlock state={persistent} empty={() => persistentRows.length === 0 && persistentPage === 0}
                 emptyText={`No buildings in ${areaName} meet this test.`}>
                 {() => {
-                  const pageRows = persistentInArea.slice(persistentPage * PERSISTENT_PAGE, (persistentPage + 1) * PERSISTENT_PAGE);
+                  const pageRows = persistentRows;
                   return (
                     <div className="stack">
                       <DataTable
@@ -225,7 +226,6 @@ export default function Neighborhood() {
                       />
                       <Pager offset={persistentPage * PERSISTENT_PAGE} limit={PERSISTENT_PAGE} count={pageRows.length} unit="buildings"
                         onChange={(o) => setPersistentPage(o / PERSISTENT_PAGE)} />
-                      <p className="xs muted"><span className="num">{count(persistentInArea.length)}</span> buildings in total.</p>
                     </div>
                   );
                 }}

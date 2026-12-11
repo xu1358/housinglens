@@ -58,7 +58,7 @@ export const api = {
   // Violation history (class and status filters)
   violations: (buildingId, params, signal) => get(`/buildings/${id(buildingId)}/violations`, params, signal),
   // Q6: persistent Class B/C violation buildings
-  persistentViolations: (signal) => get('/analytics/persistent-violations', null, signal),
+  persistentViolations: (params, signal) => get('/analytics/persistent-violations', params, signal),
   // Q7: ZIP rankings
   zipRankings: (zip, params, signal) => get(`/analytics/zip/${id(zip)}/rankings`, params, signal),
   // Q8: shortlist
@@ -66,7 +66,17 @@ export const api = {
   // Q9: problem category frequencies
   problemCategories: (signal) => get('/problem-categories', null, signal),
   // Q10: ZIP benchmark percentiles
-  zipBenchmarks: (zip, signal) => get(`/analytics/zip/${id(zip)}/benchmarks`, null, signal),
+  zipBenchmarks: (zip, params, signal) => get(`/analytics/zip/${id(zip)}/benchmarks`, params, signal),
+  // Q10, every page for one ZIP (the comparison needs each building's own row)
+  zipBenchmarksAll: async (zip, signal) => {
+    const rows = [];
+    for (let offset = 0; offset < 20000; offset += 200) {
+      const page = await get(`/analytics/zip/${id(zip)}/benchmarks`, { limit: 200, offset }, signal);
+      rows.push(...page);
+      if (page.length < 200) break;
+    }
+    return rows;
+  },
   // Q11: area monthly trends
   areaTrends: (params, signal) => get('/analytics/trends', params, signal),
   // Q12: peer benchmark for one building

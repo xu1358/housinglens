@@ -54,7 +54,7 @@ export default function Saved() {
     return [...new Set(zips)].sort();
   }, [compare, profiles.data]);
   const benchmarks = useAsync(
-    (signal) => settle(compareZips, (zip) => api.zipBenchmarks(zip, signal)),
+    (signal) => settle(compareZips, (zip) => api.zipBenchmarksAll(zip, signal)),
     [compareZips.join(',')],
     compareZips.length > 0,
   );
