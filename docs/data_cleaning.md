@@ -98,6 +98,32 @@ Ties were resolved by latitude, then longitude.
 Each source row contributes one vote, so repeated Problems can affect the result.
 This method selects an observed coordinate pair but does not verify its accuracy.
 
+### Footprint locations (map points)
+
+Complaint and violation coordinates are geocoded to the street centerline in
+front of an address, so map markers drawn from them sit on the street.
+`scripts/load_building_locations.py` places each building inside its footprint
+instead: it reads each building's BIN from the HPD Buildings source
+(`kj4p-ruqc`), matches it to NYC Building Footprints (`5zhs-2jue`), and stores
+one point guaranteed to lie inside the footprint (the area centroid, or a
+scanline midpoint for L- or U-shaped buildings) in `public.building_location`
+(`sql/building_location.sql`). When a BIN has several footprints, the largest is
+used. Placeholder BINs (`x000000`) and buildings without a footprint keep the
+street coordinates. Several HPD Building IDs can share one BIN (one physical
+building filed under several addresses); they share the same point.
+
+Run it from the repository root with an account that has CREATE on schema
+`public`. A dry run writes `data/locations/building_locations.csv` and a report;
+`--load` creates and fills the table and copies the SELECT grants of
+`public.building` to it.
+
+```sh
+python scripts/load_building_locations.py --zip 11206   # sample, CSV only
+python scripts/load_building_locations.py --load        # all buildings (about 10 minutes)
+```
+
+In a ZIP 11206 sample, 3,477 of 3,960 buildings (88%) received a footprint point.
+
 - 233,469 buildings received coordinates.
 - 147,764 buildings had no usable coordinates.
 - 42 buildings had coordinate spreads above 100 meters and were left without coordinates.

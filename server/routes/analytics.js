@@ -4,6 +4,34 @@ const params = require('./parameters');
 
 const router = express.Router();
 
+// Q6: Buildings with 5+ Class B/C violations inspected in 2023, none closed, plus 2025 complaints
+router.get('/persistent-violations', params.asyncHandler(async (req, res) => {
+  const result = await getPool().query(`
+      WITH v2023 AS (
+      SELECT building_id, COUNT(*) AS bc_violations_2023
+      FROM public.violation
+      WHERE violation_class IN ('B','C') AND inspection_date >= '2023-01-01' AND inspection_date < '2024-01-01'
+      GROUP BY building_id
+      HAVING COUNT(*) >= 5 AND COUNT(*) FILTER (WHERE violation_status = 'Close') = 0
+    ),
+    recent_complaints AS (
+      SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS complaints_2025
+      FROM public.complaint c
+      JOIN v2023 v ON v.building_id = c.building_id
+          JOIN public.problem p ON p.complaint_id = c.complaint_id
+      WHERE c.received_date >= '2025-01-01' AND c.received_date < '2026-01-01' AND p.problem_duplicate_flag <> 'Y'
+      GROUP BY c.building_id
+    )
+    SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip, v.bc_violations_2023, COALESCE(r.complaints_2025, 0) AS complaints_2025
+    FROM v2023 v
+    JOIN public.building b ON b.building_id = v.building_id
+      LEFT JOIN recent_complaints r  ON r.building_id = v.building_id
+    WHERE b.record_status = 'Active' AND b.lifecycle = 'Building'
+    ORDER BY v.bc_violations_2023 DESC, complaints_2025 DESC;
+  `);
+  res.json(result.rows);
+}));
+
 // Q7: Rank buildings within a zip by complaint and violation rates
 // user can choose the zip, date range, and apartment count range
 // we then rank the full set first then limit/offset are added for pagination
@@ -121,6 +149,48 @@ router.get('/trends', params.asyncHandler(async (req, res) => {
     LEFT JOIN monthly_violations mv ON mv.month_start = m.month_start
     ORDER BY m.month_start
   `, [borough, zip, startDate, endDate, categories]);
+  res.json(result.rows);
+}));
+
+// Q10: Complaint and Class B/C rate percentiles within a ZIP
+router.get('/zip/:zip/benchmarks', params.asyncHandler(async (req, res) => {
+  const zip = params.zip(req.params.zip, true);
+  const result = await getPool().query(`
+    WITH buildings AS (
+      SELECT building_id, house_number, street_name, zip, legal_class_a AS apts
+      FROM public.building 
+      WHERE legal_class_a > 0 AND record_status = 'Active' AND lifecycle = 'Building' AND zip = $1
+    ),
+    complaints AS (
+      SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS n
+      FROM public.complaint c
+      JOIN buildings b ON b.building_id = c.building_id
+      JOIN public.problem p ON p.complaint_id = c.complaint_id
+      WHERE p.problem_duplicate_flag <> 'Y'
+      GROUP BY c.building_id
+    ),
+    violations AS (
+      SELECT v.building_id, COUNT(*) AS n
+      FROM public.violation v
+      JOIN buildings b ON b.building_id = v.building_id
+      WHERE v.violation_class IN ('B','C')
+      GROUP BY v.building_id
+    ),
+    ranked AS (
+      SELECT b.building_id, b.house_number, b.street_name, b.zip, b.apts,
+              ROUND(100.0 * COALESCE(c.n, 0) / b.apts, 2)::float8 AS complaint_rate,
+              ROUND(100.0 * COALESCE(v.n, 0) / b.apts, 2)::float8 AS bc_rate,
+              PERCENT_RANK() OVER (PARTITION BY b.zip ORDER BY 100.0 * COALESCE(c.n, 0) / b.apts) AS complaint_percentile,
+              PERCENT_RANK() OVER (PARTITION BY b.zip ORDER BY 100.0 * COALESCE(v.n, 0) / b.apts) AS bc_percentile
+      FROM buildings b
+      LEFT JOIN complaints c ON c.building_id = b.building_id
+      LEFT JOIN violations v ON v.building_id = b.building_id
+    )
+    SELECT building_id, house_number, street_name, zip, apts,
+          complaint_rate, complaint_percentile, bc_rate, bc_percentile
+    FROM ranked
+    ORDER BY complaint_percentile DESC, bc_percentile DESC;
+  `, [zip]);
   res.json(result.rows);
 }));
 

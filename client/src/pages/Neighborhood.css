@@ -1,0 +1,11 @@
+.hood-filterbar { position: sticky; top: var(--header-h); z-index: 1000; padding-left: var(--space-6); padding-right: var(--space-6); }
+.hood-page { padding-top: var(--space-5); }
+.hood-guide { max-width: 720px; }
+
+.hood-trend-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-5); flex-wrap: wrap; }
+.hood-lead { display: grid; gap: var(--space-1); text-align: right; }
+.hood-charts { display: grid; gap: var(--space-6); padding: var(--space-5); }
+
+.hood-addr { font-weight: var(--weight-semibold); color: var(--text); }
+.hood-addr:hover { color: var(--primary); }
+.hood-c { color: var(--class-c); font-weight: var(--weight-bold); }

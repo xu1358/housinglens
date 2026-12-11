@@ -1,0 +1,15 @@
+.pagination { display: flex; justify-content: center; align-items: center; gap: var(--space-2); padding: var(--space-6) 0 var(--space-2); }
+.page-item {
+  width: 44px; height: 44px; border: 0; border-radius: var(--radius-md);
+  background: transparent; font-size: var(--text-md); font-weight: var(--weight-bold); color: var(--text);
+  cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.page-item:hover:not(:disabled) { background: var(--surface-sunk); }
+.page-item.is-current { background: var(--selected-bg); box-shadow: var(--ring-selected); color: var(--primary); }
+.page-item:disabled { color: var(--text-3); cursor: not-allowed; }
+.page-gap { color: var(--text-2); }
+
+/* Sort menu trigger renders as a blue text button */
+.sortmenu .trigger { box-shadow: none; background: transparent; color: var(--primary); padding: 0 var(--space-1); height: 32px; }
+.sortmenu .trigger:hover { box-shadow: none; text-decoration: underline; text-underline-offset: 3px; }
+.sortmenu .trigger.is-active { background: transparent; box-shadow: none; }
