@@ -81,6 +81,11 @@ CREATE INDEX idx_problem_categories_nodup
     ON public.problem (major_category, minor_category)
     WHERE problem_duplicate_flag IS DISTINCT FROM 'Y';
 
+-- Q11: index for partial month queries
+CREATE INDEX idx_complaint_date_building
+    ON public.complaint (received_date)
+    INCLUDE (building_id, complaint_id);
+
 -- Q11: pre-computed monthly complaint and class b/c violation totals per boro + zip
 CREATE MATERIALIZED VIEW public.mv_q11_monthly AS 
 WITH active AS (
