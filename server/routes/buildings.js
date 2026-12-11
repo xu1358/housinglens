@@ -211,7 +211,8 @@ router.get('/:buildingId/violations', params.asyncHandler(async (req, res) => {
            to_char(inspection_date, 'YYYY-MM-DD') AS inspection_date,
            nov_description, current_status,
            to_char(current_status_date, 'YYYY-MM-DD') AS current_status_date,
-           violation_status
+           violation_status,
+           COUNT(*) OVER () AS total_count
     FROM public.violation
     WHERE building_id = $1
       AND ($2::text[] IS NULL OR violation_class = ANY($2))

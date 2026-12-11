@@ -4,13 +4,19 @@ import { api, DATA_END, DATA_START } from '../api.js';
 import { useAsync } from '../hooks.js';
 import { useSaved } from '../saved.js';
 import { address, place, count, rate, date } from '../format.js';
-import { Notice, PercentileMeter } from '../components/ui.jsx';
+import { Notice, Pager, PercentileMeter, PAGE_SIZES, DEFAULT_PAGE_SIZE } from '../components/ui.jsx';
 import BuildingCard, { SkeletonCard } from '../components/BuildingCard.jsx';
 import Popover from '../components/Popover.jsx';
 import { Disclaimer } from '../components/AppShell.jsx';
 import './Saved.css';
 
 const MAX_COMPARE = 4;
+// The comparison shows one group of measures at a time to keep the table short.
+const VIEWS = [
+  { value: 'record', label: 'Building record' },
+  { value: 'peers', label: 'Size peers' },
+  { value: 'zip', label: 'Whole ZIP' },
+];
 const TOLERANCES = [
   { value: '0.1', label: '±10% apartments' },
   { value: '0.25', label: '±25% apartments' },
@@ -32,9 +38,16 @@ export default function Saved() {
   const [tolerance, setTolerance] = useState('0.25');
   const [range, setRange] = useState({ start: DATA_START, end: DATA_END });
   const [applied, setApplied] = useState({ tolerance: '0.25', start: DATA_START, end: DATA_END });
+  const [view, setView] = useState('peers');
+  const [listOffset, setListOffset] = useState(0);
+  const [listLimit, setListLimit] = useState(DEFAULT_PAGE_SIZE);
 
   // drop buildings from the comparison when they are unsaved
   useEffect(() => setCompare((c) => c.filter((id) => ids.includes(id))), [ids]);
+  // stay on a page that still has buildings after one is removed
+  useEffect(() => {
+    if (listOffset > 0 && listOffset >= ids.length) setListOffset(Math.max(0, (Math.ceil(ids.length / listLimit) - 1) * listLimit));
+  }, [ids.length, listOffset, listLimit]);
 
   // ---------- Q2 for every saved building ----------
   const profiles = useAsync((signal) => settle(ids, (id) => api.building(id, signal)), [ids.join(',')], ids.length > 0);
@@ -111,7 +124,7 @@ export default function Saved() {
           {compare.length >= MAX_COMPARE ? <p className="xs muted">Up to {MAX_COMPARE} buildings can be compared at once.</p> : null}
         </div>
         <div className="saved-grid">
-          {ids.map((id) => {
+          {ids.slice(listOffset, listOffset + listLimit).map((id) => {
             const entry = profiles.data?.[id];
             const b = entry?.data;
             const checked = compare.includes(id);
@@ -137,6 +150,9 @@ export default function Saved() {
             );
           })}
         </div>
+        <Pager offset={listOffset} limit={listLimit} count={ids.slice(listOffset, listOffset + listLimit).length}
+          total={ids.length} unit="buildings" onChange={setListOffset}
+          pageSizes={PAGE_SIZES} onLimitChange={(n) => { setListLimit(n); setListOffset(0); }} />
       </section>
 
       {/* ---------- Comparison ---------- */}
@@ -187,6 +203,12 @@ export default function Saved() {
         {compare.length === 0 ? (
           <Notice>Choose <strong>Compare</strong> on two or more saved buildings above to see them side by side.</Notice>
         ) : (
+          <div className="stack">
+          <div className="segmented" role="group" aria-label="Measures to compare">
+            {VIEWS.map((v) => (
+              <button key={v.value} type="button" aria-pressed={view === v.value} onClick={() => setView(v.value)}>{v.label}</button>
+            ))}
+          </div>
           <div className="table-wrap">
             <table className="table compare">
               <caption className="visually-hidden">Side-by-side comparison</caption>
@@ -205,6 +227,7 @@ export default function Saved() {
                 </tr>
               </thead>
               <tbody>
+                {view === 'record' ? (<>
                 <GroupRow span={compare.length} title="Building record" note="All imported violations" />
                 <MetricRow label="Apartments" ids={compare} render={(id) => {
                   const b = profileOf(id);
@@ -212,6 +235,9 @@ export default function Saved() {
                 }} />
                 <MetricRow label="Total violations" ids={compare} render={(id) => count(profileOf(id)?.total_violations)} />
                 <MetricRow label="Open violations" ids={compare} render={(id) => count(profileOf(id)?.open_violations)} />
+                </>) : null}
+
+                {view === 'peers' ? (<>
 
                 <GroupRow span={compare.length} title="Size peers in the same ZIP"
                   note={`${TOLERANCES.find((t) => t.value === applied.tolerance)?.label}, ${date(applied.start)} – ${date(applied.end)}`} />
@@ -238,7 +264,9 @@ export default function Saved() {
                     ))} />
                   </>
                 )}
+                </>) : null}
 
+                {view === 'zip' ? (<>
                 <GroupRow span={compare.length} title="All buildings in the ZIP" note="All imported records, not limited by the dates above" />
                 <MetricRow label="Complaints per 100 apts" ids={compare} render={(id) => benchCell(benchmarkOf(id), (r) => rate(r.complaint_rate))} />
                 <MetricRow label="Complaint percentile" ids={compare} render={(id) => benchCell(benchmarkOf(id), (r) => (
@@ -248,8 +276,10 @@ export default function Saved() {
                 <MetricRow label="B/C percentile" ids={compare} render={(id) => benchCell(benchmarkOf(id), (r) => (
                   <PercentileMeter value={r.bc_percentile} label="Class B/C rate percentile within the ZIP" />
                 ))} />
+                </>) : null}
               </tbody>
             </table>
+          </div>
           </div>
         )}
       </section>

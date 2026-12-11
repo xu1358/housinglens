@@ -1,9 +1,30 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from './icons.jsx';
 import './Popover.css';
 
 // Only one popover is open at a time across the page.
 const OPEN_EVENT = 'housinglens:popover-open';
+const EDGE = 12; // minimum gap between a panel and the window edge (px)
+const GAP = 8;   // gap between the trigger and the panel (px)
+
+// Where the panel fits: slide it sideways to stay inside the window, and open it
+// above the trigger when there is more room there than below.
+// prevDx is the shift already applied, so measuring never has to touch the DOM.
+function fitPanel(panel, trigger, prevDx) {
+  const vw = document.documentElement.clientWidth;
+  const vh = window.innerHeight;
+  const rect = panel.getBoundingClientRect();
+  const left = rect.left - prevDx;
+  const right = rect.right - prevDx;
+  let dx = 0;
+  if (right > vw - EDGE) dx = vw - EDGE - right;
+  if (left + dx < EDGE) dx = EDGE - left;
+  const t = trigger.getBoundingClientRect();
+  const below = vh - t.bottom - GAP - EDGE;
+  const above = t.top - GAP - EDGE;
+  const up = panel.scrollHeight > below && above > below;
+  return { dx: Math.round(dx), up, maxHeight: Math.max(160, Math.floor(up ? above : below)) };
+}
 
 /**
  * Filter-bar trigger + dialog panel.
@@ -21,6 +42,26 @@ export default function Popover({
   const wrapRef = useRef(null);
   const triggerRef = useRef(null);
   const panelRef = useRef(null);
+  const [fit, setFit] = useState(null);
+
+  // Measure before paint so the panel never flashes off-screen; refit on resize and scroll.
+  useLayoutEffect(() => {
+    if (!open) { setFit(null); return undefined; }
+    let dx = 0;
+    const refit = () => {
+      if (!panelRef.current || !triggerRef.current) return;
+      const next = fitPanel(panelRef.current, triggerRef.current, dx);
+      dx = next.dx;
+      setFit((prev) => (prev && prev.dx === next.dx && prev.up === next.up && prev.maxHeight === next.maxHeight ? prev : next));
+    };
+    refit();
+    window.addEventListener('resize', refit);
+    window.addEventListener('scroll', refit, true);
+    return () => {
+      window.removeEventListener('resize', refit);
+      window.removeEventListener('scroll', refit, true);
+    };
+  }, [open]);
 
   const close = (returnFocus = true) => {
     setOpen(false);
@@ -66,7 +107,12 @@ export default function Popover({
       </button>
       {open ? (
         <div ref={panelRef} id={`${id}-panel`} role="dialog" aria-label={title ?? (typeof label === 'string' ? label : undefined)}
-          className={`popover-panel popover-${align}`} style={{ width }}>
+          className={`popover-panel popover-${align}${fit?.up ? ' is-up' : ''}`}
+          style={{
+            width,
+            transform: fit?.dx ? `translateX(${fit.dx}px)` : undefined,
+            maxHeight: fit ? `min(${fit.maxHeight}px, 640px)` : undefined,
+          }}>
           {title ? <h2 className="popover-title">{title}</h2> : null}
           <div className="popover-body">
             {typeof children === 'function' ? children({ close }) : children}

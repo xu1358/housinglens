@@ -30,7 +30,8 @@ router.get('/persistent-violations', params.asyncHandler(async (req, res) => {
       GROUP BY c.building_id
     )
     SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip,
-           v.bc_violations_2023, COALESCE(r.complaints_2025, 0) AS complaints_2025
+           v.bc_violations_2023, COALESCE(r.complaints_2025, 0) AS complaints_2025,
+           COUNT(*) OVER () AS total_count
     FROM v2023 v
     JOIN public.building b ON b.building_id = v.building_id
     LEFT JOIN recent_complaints r ON r.building_id = v.building_id
@@ -136,7 +137,8 @@ router.get('/zip/:zip/rankings', params.asyncHandler(async (req, res) => {
     SELECT RANK() OVER (ORDER BY complaint_rate DESC, bc_rate DESC) AS rank,
            building_id, house_number, street_name, boro, zip, apartments,
            complaints, complaint_rate::float8 AS complaints_per_100_apts,
-           class_b, class_c, bc_rate::float8 AS bc_per_100_apts
+           class_b, class_c, bc_rate::float8 AS bc_per_100_apts,
+           COUNT(*) OVER () AS total_count
     FROM rates
     ORDER BY complaint_rate DESC, bc_rate DESC, building_id
     LIMIT $6 OFFSET $7

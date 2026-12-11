@@ -95,18 +95,53 @@ export function AsyncBlock({ state, empty, emptyText = 'No records match.', chil
   );
 }
 
-export function Pager({ offset, limit, count, onChange, unit = 'rows' }) {
+// Rows-per-page choices shared by every table.
+export const PAGE_SIZES = [10, 25, 50, 100];
+export const DEFAULT_PAGE_SIZE = 10;
+export const pageSize = (v) => (PAGE_SIZES.includes(Number(v)) ? Number(v) : DEFAULT_PAGE_SIZE);
+// A server page should hold at most `limit` rows; if an older API ignored the
+// limit and sent everything, page through it here instead.
+export function serverPage(rows, limit, offset) {
+  return rows.length > limit ? rows.slice(offset, offset + limit) : rows;
+}
+
+// Total row count for a table: from the API's total_count column when present,
+// otherwise unknown (null).
+export function totalOf(rows) {
+  const n = rows?.length ? Number(rows[0].total_count) : NaN;
+  return Number.isFinite(n) ? n : null;
+}
+
+// total (optional) adds "of N" and the page count.
+// pageSizes + onLimitChange (optional) add a "Show N per page" dropdown;
+// changing it goes back to the first page.
+export function Pager({ offset, limit, count, onChange, unit = 'rows', pageSizes, onLimitChange, hasNext, total }) {
   const page = Math.floor(offset / limit) + 1;
+  const known = total !== null && total !== undefined;
+  const pages = known ? Math.max(1, Math.ceil(total / limit)) : null;
+  const next = hasNext !== undefined ? hasNext : known ? offset + count < total : count >= limit;
+  const sizeId = useId();
   return (
     <div className="pager">
       <span>
         {count === 0 ? `No ${unit}` : `${unit[0].toUpperCase() + unit.slice(1)} ${(offset + 1).toLocaleString()}–${(offset + count).toLocaleString()}`}
-        {' · '}page {page}
+        {known ? <> of <strong className="num pager-total">{total.toLocaleString()}</strong></> : null}
+        {' · '}page {page}{known ? ` of ${pages.toLocaleString()}` : ''}
       </span>
       <span className="row">
+        {pageSizes && onLimitChange ? (
+          <span className="pager-size">
+            <label htmlFor={sizeId}>Show</label>
+            <select id={sizeId} className="select select-sm" value={limit}
+              onChange={(e) => onLimitChange(Number(e.target.value))}>
+              {pageSizes.map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>
+            <span>per page</span>
+          </span>
+        ) : null}
         <button type="button" className="btn btn-secondary btn-sm" disabled={offset === 0}
           onClick={() => onChange(Math.max(0, offset - limit))}>Previous</button>
-        <button type="button" className="btn btn-secondary btn-sm" disabled={count < limit}
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!next}
           onClick={() => onChange(offset + limit)}>Next</button>
       </span>
     </div>

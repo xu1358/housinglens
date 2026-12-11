@@ -6,17 +6,15 @@ import { address, place, count, rate, date, titleCase, categoryLabel } from '../
 import { MonthlyChart } from '../components/charts.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Popover from '../components/Popover.jsx';
-import { AsyncBlock, Notice, Pager } from '../components/ui.jsx';
+import { AsyncBlock, Notice, Pager, PAGE_SIZES, DEFAULT_PAGE_SIZE, pageSize, serverPage, totalOf } from '../components/ui.jsx';
 import { Disclaimer } from '../components/AppShell.jsx';
 import { SearchIcon, CloseIcon } from '../components/icons.jsx';
 import './Neighborhood.css';
 
-const RANK_LIMIT = 50;
-const PERSISTENT_PAGE = 25;
 
 const DEFAULTS = {
   borough: '', zip: '', start_date: DATA_START, end_date: DATA_END,
-  categories: '', min_apartments: '', max_apartments: '', offset: '0',
+  categories: '', min_apartments: '', max_apartments: '', offset: '0', rank_limit: String(DEFAULT_PAGE_SIZE),
 };
 
 const isZip = (v) => /^\d{5}$/.test(v);
@@ -27,6 +25,8 @@ export default function Neighborhood() {
   const [area, setArea] = useUrlState(DEFAULTS);
   const [zipDraft, setZipDraft] = useState(area.zip);
   const [persistentPage, setPersistentPage] = useState(0);
+  const [persistentLimit, setPersistentLimit] = useState(DEFAULT_PAGE_SIZE);
+  const rankLimit = pageSize(area.rank_limit);
   useEffect(() => setZipDraft(area.zip), [area.zip]);
   useEffect(() => setPersistentPage(0), [area.borough, area.zip]);
 
@@ -56,17 +56,17 @@ export default function Neighborhood() {
     (signal) => api.zipRankings(area.zip, {
       start_date: area.start_date, end_date: area.end_date,
       min_apartments: area.min_apartments, max_apartments: area.max_apartments,
-      limit: RANK_LIMIT, offset,
+      limit: rankLimit, offset,
     }, signal),
-    [area.zip, area.start_date, area.end_date, area.min_apartments, area.max_apartments, offset],
+    [area.zip, area.start_date, area.end_date, area.min_apartments, area.max_apartments, offset, rankLimit],
     isZip(area.zip),
   );
 
   // ---------- Q6 persistent problem buildings (area filter and paging done by the API) ----------
   const persistent = useAsync((signal) => api.persistentViolations({
     borough: area.borough, zip: isZip(area.zip) ? area.zip : '',
-    limit: PERSISTENT_PAGE, offset: persistentPage * PERSISTENT_PAGE,
-  }, signal), [area.borough, area.zip, persistentPage], hasArea);
+    limit: persistentLimit, offset: persistentPage * persistentLimit,
+  }, signal), [area.borough, area.zip, persistentPage, persistentLimit], hasArea);
   const persistentRows = persistent.data ?? [];
 
   const areaName = [isZip(area.zip) ? `ZIP ${area.zip}` : null, area.borough ? titleCase(area.borough) : null]
@@ -169,7 +169,9 @@ export default function Neighborhood() {
               ) : (
                 <AsyncBlock state={rankings} empty={(rows) => rows.length === 0 && offset === 0}
                   emptyText="No active buildings with a recorded apartment count match.">
-                  {(rows) => (
+                  {(allRows) => {
+                    const rows = serverPage(allRows, rankLimit, offset);
+                    return (
                     <div className="stack">
                       <DataTable
                         caption="Building ranking"
@@ -189,10 +191,13 @@ export default function Neighborhood() {
                           { key: 'bc_per_100_apts', label: 'B/C per 100', align: 'right', numeric: true, sortable: true, render: (r) => rate(r.bc_per_100_apts), title: 'Class B and C violations per 100 apartments' },
                         ]}
                       />
-                      <Pager offset={offset} limit={RANK_LIMIT} count={rows.length} unit="buildings"
-                        onChange={(o) => setArea({ offset: String(o) })} />
+                      <Pager offset={offset} limit={rankLimit} count={rows.length} unit="buildings"
+                        total={totalOf(allRows) ?? (allRows.length > rankLimit ? allRows.length : null)}
+                        onChange={(o) => setArea({ offset: String(o) })}
+                        pageSizes={PAGE_SIZES} onLimitChange={(n) => setArea({ rank_limit: String(n), offset: '0' })} />
                     </div>
-                  )}
+                    );
+                  }}
                 </AsyncBlock>
               )}
             </section>
@@ -209,7 +214,7 @@ export default function Neighborhood() {
               <AsyncBlock state={persistent} empty={() => persistentRows.length === 0 && persistentPage === 0}
                 emptyText={`No buildings in ${areaName} meet this test.`}>
                 {() => {
-                  const pageRows = persistentRows;
+                  const pageRows = serverPage(persistentRows, persistentLimit, persistentPage * persistentLimit);
                   return (
                     <div className="stack">
                       <DataTable
@@ -224,8 +229,10 @@ export default function Neighborhood() {
                           { key: 'complaints_2025', label: 'Complaints, 2025', align: 'right', numeric: true, render: (r) => count(r.complaints_2025) },
                         ]}
                       />
-                      <Pager offset={persistentPage * PERSISTENT_PAGE} limit={PERSISTENT_PAGE} count={pageRows.length} unit="buildings"
-                        onChange={(o) => setPersistentPage(o / PERSISTENT_PAGE)} />
+                      <Pager offset={persistentPage * persistentLimit} limit={persistentLimit} count={pageRows.length} unit="buildings"
+                        total={totalOf(persistentRows) ?? (persistentRows.length > persistentLimit ? persistentRows.length : null)}
+                        onChange={(o) => setPersistentPage(o / persistentLimit)}
+                        pageSizes={PAGE_SIZES} onLimitChange={(n) => { setPersistentLimit(n); setPersistentPage(0); }} />
                     </div>
                   );
                 }}

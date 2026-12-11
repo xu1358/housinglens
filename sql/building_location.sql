@@ -47,3 +47,5 @@ DROP TABLE building_location_staging;
 SELECT to_regclass('public.building_location_staging') AS staging,
        to_regclass('public.building_location')         AS final,
        (SELECT COUNT(*) FROM public.building_location) AS rows;
+
+GRANT SELECT ON public.mv_q11_monthly, public.mv_q11_area_size TO guest;

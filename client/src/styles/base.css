@@ -290,7 +290,10 @@ button, input, select { font: inherit; color: inherit; }
 
 .loading { font-size: var(--text-sm); color: var(--text-2); padding: var(--space-3) 0; }
 
-.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-2); }
+.pager { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); font-size: var(--text-sm); color: var(--text-2); flex-wrap: wrap; }
+.pager-total { color: var(--text); font-weight: var(--weight-semibold); }
+.pager-size { display: inline-flex; align-items: center; gap: var(--space-2); margin-right: var(--space-2); white-space: nowrap; }
+.select.select-sm { height: var(--control-h-sm); width: auto; padding: 0 var(--space-7) 0 var(--space-3); font-size: var(--text-sm); background-position: right var(--space-2) center; }
 
 .visually-hidden {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

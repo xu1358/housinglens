@@ -7,6 +7,7 @@ import './BuildingMap.css';
 
 // Canvas paths can't take CSS classes; these match --text-2 / --surface in tokens.css.
 const CONTEXT_STYLE = { fillColor: '#535364', fillOpacity: 0.45, color: '#FFFFFF', weight: 1, opacity: 1 };
+const CONTEXT_HOT_STYLE = { fillColor: '#111116', fillOpacity: 1, color: '#FFFFFF', weight: 2, opacity: 1 }; // --text
 
 export const NYC_VIEW = { lat: 40.7128, lng: -73.95, zoom: 11 };
 export const PILL_ZOOM = 15;
@@ -141,6 +142,43 @@ function MarkerPopup({ p }) {
   );
 }
 
+// A building dot. Highlighting is applied to the existing Leaflet layer
+// (class, radius, style) so the marker and any open popup stay mounted.
+function DotMarker({ p, hot, handlers, renderer }) {
+  const ref = useRef(null);
+  const onCanvas = Boolean(renderer);
+  const baseRadius = onCanvas ? 3.5 : 5;
+  useEffect(() => {
+    const layer = ref.current;
+    if (!layer) return;
+    layer.setRadius(hot ? 8 : baseRadius);
+    if (onCanvas) layer.setStyle(hot ? CONTEXT_HOT_STYLE : CONTEXT_STYLE);
+    else layer.getElement()?.classList.toggle('is-hot', hot);
+    if (hot) layer.bringToFront();
+  }, [hot, baseRadius, onCanvas]);
+  return (
+    <CircleMarker ref={ref} center={[p.lat, p.lng]} radius={baseRadius} renderer={renderer}
+      pathOptions={onCanvas ? CONTEXT_STYLE : { className: `bmarker bmarker-${p.tone ?? 'primary'}` }}
+      eventHandlers={handlers}>
+      <MarkerPopup p={p} />
+    </CircleMarker>
+  );
+}
+
+// A count pill (shortlist, close zoom). The icon only changes when its look does.
+function PillMarker({ p, hot, handlers }) {
+  const icon = useMemo(() => L.divIcon({
+    className: 'bpill-wrap',
+    html: `<span class="bpill bpill-${p.tone ?? 'primary'}${hot ? ' is-hot' : ''}">${p.pill}</span>`,
+    iconSize: null,
+  }), [p.tone, p.pill, hot]);
+  return (
+    <Marker position={[p.lat, p.lng]} icon={icon} eventHandlers={handlers} zIndexOffset={hot ? 1000 : 0} title={p.title}>
+      <MarkerPopup p={p} />
+    </Marker>
+  );
+}
+
 /**
  * points: [{ id, lat, lng, title, subtitle, tone, pill }]
  *   tone: 'primary' | 'ramp-1'..'ramp-4'; pill: short text shown as a label pill at close zoom
@@ -176,35 +214,14 @@ export default function BuildingMap({
             mouseover: () => onHover?.(p.id),
             mouseout: () => onHover?.(null),
           };
+          // Keys never include the hover state: remounting a marker would close its open popup.
           if (showPills && p.pill !== undefined) {
-            const icon = L.divIcon({
-              className: 'bpill-wrap',
-              html: `<span class="bpill bpill-${p.tone ?? 'primary'}${hot ? ' is-hot' : ''}">${p.pill}</span>`,
-              iconSize: null,
-            });
-            return (
-              <Marker key={`${p.id}-pill-${hot}-${p.pill}`} position={[p.lat, p.lng]} icon={icon} eventHandlers={handlers}
-                zIndexOffset={hot ? 1000 : 0} title={p.title}>
-                <MarkerPopup p={p} />
-              </Marker>
-            );
+            return <PillMarker key={`${p.id}-pill-${p.tone}-${p.pill}`} p={p} hot={hot} handlers={handlers} />;
           }
-          if (p.tone === 'context' && !hot) {
-            return (
-              <CircleMarker key={`${p.id}-context`} center={[p.lat, p.lng]} radius={3.5} renderer={canvas}
-                pathOptions={CONTEXT_STYLE} eventHandlers={{ click: handlers.click }}>
-                <MarkerPopup p={p} />
-              </CircleMarker>
-            );
+          if (p.tone === 'context') {
+            return <DotMarker key={`${p.id}-context`} p={p} hot={hot} renderer={canvas} handlers={{ click: handlers.click }} />;
           }
-          return (
-            <CircleMarker key={`${p.id}-${p.tone}-${hot}`} center={[p.lat, p.lng]}
-              radius={hot ? 8 : p.tone === 'context' ? 3.5 : 5}
-              pathOptions={{ className: `bmarker bmarker-${p.tone ?? 'primary'}${hot ? ' is-hot' : ''}` }}
-              eventHandlers={handlers}>
-              <MarkerPopup p={p} />
-            </CircleMarker>
-          );
+          return <DotMarker key={`${p.id}-${p.tone}`} p={p} hot={hot} handlers={handlers} />;
         })}
       </MapContainer>
       {children}

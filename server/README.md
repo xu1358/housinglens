@@ -370,6 +370,7 @@ ties. Pagination is applied after filtering and ordering.
 | `zip` | String or null | ZIP code |
 | `bc_violations_2023` | String | Class B/C violations inspected in 2023 |
 | `complaints_2025` | String | Distinct complaints received in 2025 |
+| `total_count` | String | Rows matching the filters before `limit`/`offset`, repeated on every row |
 
 ```text
 /api/analytics/persistent-violations?borough=BROOKLYN&limit=50&offset=0
@@ -401,6 +402,7 @@ following fields.
 | `complaints_per_100_apts` | Number | Complaint count × 100 / apartments |
 | `class_b`, `class_c` | String | Violation counts for each class |
 | `bc_per_100_apts` | Number | Combined B/C count × 100 / apartments |
+| `total_count` | String | Rows matching the filters before `limit`/`offset`, repeated on every row |
 
 ```text
 /api/analytics/zip/11697/rankings?start_date=2024-01-01&end_date=2025-12-31&min_apartments=10&max_apartments=100
@@ -584,6 +586,7 @@ then violation ID descending. An unknown building returns HTTP 404 with
 | `current_status` | String or null | Source status description |
 | `current_status_date` | Date string or null | Date of the current status |
 | `violation_status` | String | `Open` or `Close` in the imported snapshot |
+| `total_count` | String | Rows matching the filters before `limit`/`offset`, repeated on every row |
 
 ```text
 /api/buildings/790/violations?class=B,C&status=Open&limit=25

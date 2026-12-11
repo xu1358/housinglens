@@ -5,14 +5,17 @@ import { useAsync, useUrlState } from '../hooks.js';
 import { address, place, count, date, month, monthRange, titleCase, categoryLabel } from '../format.js';
 import { MonthlyChart, BarList } from '../components/charts.jsx';
 import DataTable from '../components/DataTable.jsx';
-import { AsyncBlock, ClassTag, Notice, Pager, SaveButton, SelectInput, StatusTag, CLASS_HELP } from '../components/ui.jsx';
+import {
+  AsyncBlock, ClassTag, Notice, Pager, SaveButton, SelectInput, StatusTag, CLASS_HELP,
+  PAGE_SIZES, DEFAULT_PAGE_SIZE, pageSize, serverPage, totalOf,
+} from '../components/ui.jsx';
 import Popover from '../components/Popover.jsx';
 import { Disclaimer } from '../components/AppShell.jsx';
 import { BackIcon } from '../components/icons.jsx';
 import './BuildingProfile.css';
 
-const COMPLAINT_LIMIT = 200;
-const VIOLATION_LIMIT = 50;
+const COMPLAINT_BATCH = 200;   // Q3 rows per request while loading the whole period
+const COMPLAINT_MAX = 5000;    // stop loading after this many problem rows
 const GAP_MONTHS = 6;
 
 // Q4 can omit months; the chart and gap check need every month in the range.
@@ -39,8 +42,8 @@ function longestZeroRun(points) {
 export default function BuildingProfile() {
   const { id } = useParams();
   const [filters, setFilters] = useUrlState({
-    start_date: DATA_START, end_date: DATA_END, major: '', minor: '', c_offset: '0',
-    v_class: '', v_status: '', v_offset: '0',
+    start_date: DATA_START, end_date: DATA_END, major: '', minor: '', c_offset: '0', c_limit: String(DEFAULT_PAGE_SIZE),
+    v_class: '', v_status: '', v_offset: '0', v_limit: String(DEFAULT_PAGE_SIZE),
   });
 
   const profile = useAsync((signal) => api.building(id, signal), [id]);
@@ -79,21 +82,33 @@ function ProfileBody({ id, b, filters, setFilters }) {
   const byCategory = useAsync((signal) => api.complaintsByCategory(id, signal), [id]); // Q5
   const categories = useAsync(() => loadProblemCategories(), []); // Q9
 
+  // Q3: load the whole period (in batches) so category filters cover every complaint,
+  // then page through the filtered rows here.
   const complaintOffset = Number(filters.c_offset) || 0;
-  const complaints = useAsync( // Q3
-    (signal) => api.complaints(id, {
-      start_date: filters.start_date, end_date: filters.end_date, limit: COMPLAINT_LIMIT, offset: complaintOffset,
-    }, signal),
-    [id, filters.start_date, filters.end_date, complaintOffset],
+  const complaintLimit = pageSize(filters.c_limit);
+  const complaints = useAsync(
+    async (signal) => {
+      const rows = [];
+      for (let offset = 0; offset < COMPLAINT_MAX; offset += COMPLAINT_BATCH) {
+        const batch = await api.complaints(id, {
+          start_date: filters.start_date, end_date: filters.end_date, limit: COMPLAINT_BATCH, offset,
+        }, signal);
+        rows.push(...batch);
+        if (batch.length < COMPLAINT_BATCH) return { rows, complete: true };
+      }
+      return { rows, complete: false };
+    },
+    [id, filters.start_date, filters.end_date],
     rangeValid,
   );
 
   const violationOffset = Number(filters.v_offset) || 0;
+  const violationLimit = pageSize(filters.v_limit);
   const violations = useAsync(
     (signal) => api.violations(id, {
-      class: filters.v_class, status: filters.v_status, limit: VIOLATION_LIMIT, offset: violationOffset,
+      class: filters.v_class, status: filters.v_status, limit: violationLimit, offset: violationOffset,
     }, signal),
-    [id, filters.v_class, filters.v_status, violationOffset],
+    [id, filters.v_class, filters.v_status, violationOffset, violationLimit],
   );
 
   const fullPoints = useMemo(() => fillMonths(trendFull.data, DATA_START, DATA_END), [trendFull.data]);
@@ -145,7 +160,7 @@ function ProfileBody({ id, b, filters, setFilters }) {
       .sort((a, c) => a.label.localeCompare(c.label));
   }, [categories.data, filters.major]);
 
-  const complaintRows = useMemo(() => (complaints.data ?? []).filter((r) =>
+  const complaintRows = useMemo(() => (complaints.data?.rows ?? []).filter((r) =>
     (!filters.major || r.major_category === filters.major) && (!filters.minor || r.minor_category === filters.minor),
   ), [complaints.data, filters.major, filters.minor]);
 
@@ -244,22 +259,25 @@ function ProfileBody({ id, b, filters, setFilters }) {
                 <p className="small muted">One row per non-duplicate problem, newest first, {periodLabel}.</p>
               </div>
               <Popover label={categoryLabelText} title="Problem category" active={Boolean(filters.major)} width={340} align="right"
-                onReset={() => setFilters({ major: '', minor: '' })} resetLabel="Show all">
+                onReset={() => setFilters({ major: '', minor: '', c_offset: '0' })} resetLabel="Show all">
                 <SelectInput label="Category" value={filters.major} placeholder="All categories" options={majors}
-                  onChange={(v) => setFilters({ major: v, minor: '' })} />
+                  onChange={(v) => setFilters({ major: v, minor: '', c_offset: '0' })} />
                 <SelectInput label="Subtype" value={filters.minor} placeholder={filters.major ? 'All subtypes' : 'Pick a category first'}
-                  options={minors} onChange={(v) => setFilters({ minor: v })} />
-                <p className="xs muted">Category filters apply to the problem rows loaded on the current page (up to {COMPLAINT_LIMIT}).</p>
+                  options={minors} onChange={(v) => setFilters({ minor: v, c_offset: '0' })} />
+
               </Popover>
             </div>
-            <AsyncBlock state={complaints} empty={(rows) => rows.length === 0} emptyText="No complaints in this period.">
-              {(rows) => (
+            <AsyncBlock state={complaints} empty={(data) => data.rows.length === 0} emptyText="No complaints in this period.">
+              {(data) => (
                 <div className="stack">
-                  {complaintRows.length === 0 ? <Notice>No loaded rows match this category.</Notice> : (
+                  {!data.complete ? (
+                    <Notice tone="caveat">Showing the newest {COMPLAINT_MAX.toLocaleString()} problems. Narrow the dates to see older ones.</Notice>
+                  ) : null}
+                  {complaintRows.length === 0 ? <Notice>No complaints in this period match this category.</Notice> : (
                     <DataTable
                       caption="Complaint history"
                       rowKey={(r) => r.problem_id}
-                      rows={complaintRows}
+                      rows={complaintRows.slice(complaintOffset, complaintOffset + complaintLimit)}
                       columns={[
                         { key: 'received_date', label: 'Received', numeric: true, render: (r) => date(r.received_date) },
                         { key: 'major_category', label: 'Category', render: (r) => categoryLabel(r.major_category) },
@@ -269,8 +287,15 @@ function ProfileBody({ id, b, filters, setFilters }) {
                       ]}
                     />
                   )}
-                  <Pager offset={complaintOffset} limit={COMPLAINT_LIMIT} count={rows.length} unit="problems"
-                    onChange={(o) => setFilters({ c_offset: String(o) })} />
+                  {complaintRows.length > 0 ? (
+                    <>
+                      <Pager offset={complaintOffset} limit={complaintLimit}
+                        count={complaintRows.slice(complaintOffset, complaintOffset + complaintLimit).length}
+                        total={complaintRows.length} unit="problems"
+                        onChange={(o) => setFilters({ c_offset: String(o) })}
+                        pageSizes={PAGE_SIZES} onLimitChange={(n) => setFilters({ c_limit: String(n), c_offset: '0' })} />
+                    </>
+                  ) : null}
                 </div>
               )}
             </AsyncBlock>
@@ -300,7 +325,9 @@ function ProfileBody({ id, b, filters, setFilters }) {
             </div>
             <p className="xs muted">Class C is immediately hazardous, B is hazardous, A is non-hazardous, I is an information order. No class selected shows all.</p>
             <AsyncBlock state={violations} empty={(rows) => rows.length === 0 && violationOffset === 0} emptyText="No violations match these filters.">
-              {(rows) => (
+              {(allRows) => {
+                const rows = serverPage(allRows, violationLimit, violationOffset);
+                return (
                 <div className="stack">
                   <DataTable
                     caption="Violation history"
@@ -316,10 +343,13 @@ function ProfileBody({ id, b, filters, setFilters }) {
                       ) },
                     ]}
                   />
-                  <Pager offset={violationOffset} limit={VIOLATION_LIMIT} count={rows.length} unit="violations"
-                    onChange={(o) => setFilters({ v_offset: String(o) })} />
+                  <Pager offset={violationOffset} limit={violationLimit} count={rows.length} unit="violations"
+                    total={totalOf(allRows) ?? (allRows.length > violationLimit ? allRows.length : null)}
+                    onChange={(o) => setFilters({ v_offset: String(o) })}
+                    pageSizes={PAGE_SIZES} onLimitChange={(n) => setFilters({ v_limit: String(n), v_offset: '0' })} />
                 </div>
-              )}
+                );
+              }}
             </AsyncBlock>
           </section>
           <Disclaimer />
