@@ -49,9 +49,8 @@ stop and restart the server to load your changes. For automatic restarts,
 use `npm run dev --prefix server`. If watch mode reports `EMFILE` or
 `too many open files`, use `npm start --prefix server`.
 
-The health endpoint is available immediately. Q1, Q2, Q4, Q7, Q8, Q9, Q11, and Q12
-are implemented and use the database. See the route map and API specification
-below for the implemented and planned routes.
+The health endpoint is available immediately. All Q1–Q12 routes are implemented
+and use the database. See the route map and API specification below.
 
 ### 3. Configure database access
 
@@ -87,13 +86,10 @@ Git ignores `.env`, `data/`, and `node_modules/`. Commit source files,
 See [Database Access](../docs/database_access.md) for connection permissions
 and the existing Python connection check.
 
-## API scaffold
+## API route map
 
 `server.js` mounts the API under `/api`. `routes/index.js` groups routes by
-feature. Add the handlers to their feature modules as each query is wired up.
-The route paths below are the proposed starting point for the Milestone 4 API
-specification. Q1, Q2, Q4, Q7, Q8, Q9, Q11, and Q12 are implemented. The other
-query routes are planned and not yet added to their feature modules.
+feature.
 
 | Source | GET path | Purpose |
 | --- | --- | --- |
@@ -109,31 +105,27 @@ query routes are planned and not yet added to their feature modules.
 | Q10 | `/api/analytics/zip/:zip/benchmarks` | Complaint and Class B/C violation rate percentiles within a ZIP |
 | Q11 | `/api/analytics/trends` | Monthly complaint and Class B/C violation trends for a borough and/or ZIP |
 | Q12 | `/api/buildings/:buildingId/peers` | One building's rates and percentiles among similar-size buildings in its ZIP |
-| Milestone 2 | `/api/buildings/:buildingId/violations` | Violation history with severity and status filters |
 | Development | `/api/health` | Check whether the API server is running |
 
 `db.js` provides a shared `pg.Pool` for async handlers. It uses the
 repository-root `.env` and the RDS CA bundle from
 [Database Access](../docs/database_access.md). It initializes on first use,
-so the scaffold runs without database credentials. Following the homework
+so the health endpoint runs without database credentials. Following the homework
 pattern, bind request values using PostgreSQL placeholders (`$1`, `$2`, etc.)
 and read query results from `result.rows`. Convert PostgreSQL numeric values
 per response field when defining the API contract. The pool uses the default
 BIGINT parsing to preserve precision.
 
-## Query details to carry into the API spec
+## Query behavior notes
 
 - Q3 returns one row per non-duplicate problem. A complaint can appear in more
   than one row. Q5 and the rate queries count distinct complaints within their
   respective groups.
-- Q4 currently derives months from citywide complaint data. Define the monthly
-  series explicitly when wiring this route, especially whether to return zero
-  for every month in the requested range.
+- Q4 derives months from citywide complaint data and counts complaint rows for
+  the selected building. Months with no citywide complaints are omitted.
 - Q7 limits violations to 2023–2025. Q10 currently uses all imported Class B/C
   violations, including older records retained because they were open. Q10 also
-  uses ZIP-wide peers, while the project outline calls for apartment-count
-  peers within a ZIP. Resolve the time window and peer definition before
-  exposing the benchmarks.
+  uses ZIP-wide peers; Q12 implements similar-apartment-count peers within a ZIP.
 - Q8 sums per-category complaint counts, so one complaint can count toward
   multiple categories. Its open Class C exclusion uses the entire imported
   snapshot. The implemented route applies the requested date range to complaints.
@@ -292,15 +284,17 @@ follows the Q2 rules. It accepts the following query parameters.
 | `start_date` | Date string | No | `2023-01-01` | Inclusive beginning of the trend |
 | `end_date` | Date string | No | `2025-12-31` | Inclusive end of the trend |
 
-Dates follow the shared date rules above. Each month counts distinct
-complaints with at least one non-duplicate problem. Every month in the range
-is returned, including months with zero complaints, ordered oldest first.
+Dates follow the shared date rules above. Each returned month counts complaint
+rows for the selected building, including complaints with only duplicate problems.
+Months are derived from citywide complaints and ordered oldest first. A returned
+month with no complaints for this building receives zero; months with no citywide
+complaints are omitted. No pagination is applied.
 An unknown building returns HTTP 404 with `{"error":"Building not found"}`.
 
 | Response field | Type | Description |
 | --- | --- | --- |
 | `month` | String | Month in `YYYY-MM` format |
-| `monthly_complaints` | String | Distinct complaints received that month |
+| `monthly_complaints` | String | Complaints received for this building that month |
 
 ```text
 /api/buildings/790/complaints/monthly?start_date=2024-01-01&end_date=2024-12-31
@@ -433,9 +427,30 @@ building ID.
 ```
 
 
+### Q9 — Problem category frequencies
+
+`GET /api/problem-categories` supports major/minor category filter menus.
+There are no path or query parameters and no pagination.
+
+Returns an array with one row per major/minor category pair, ordered by problem
+count descending. Problems marked as duplicates (`Y`) are excluded using
+`problem_duplicate_flag IS DISTINCT FROM 'Y'`. Counts represent problems, not
+distinct complaints. No matching problems returns an empty array. The shared
+HTTP 200 and 500 response rules apply.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `major_category` | String or null | Major problem category |
+| `minor_category` | String or null | Minor problem category |
+| `num_problems` | String | Non-duplicate problem count for the category pair |
+
+```text
+/api/problem-categories
+```
+
 ### Q10 — ZIP benchmarks
 
-`GET /api/analytics/zip/:zip/benchmarks` supports benchmarking saved buildings
+`GET /api/analytics/zip/:zip/benchmarks` benchmarks buildings
 against their ZIP code. The required `zip` path parameter is a five-digit
 string. Optional `limit` (default 50, range 1–200) and `offset` (default 0,
 nonnegative integer) query parameters control pagination.
@@ -502,8 +517,8 @@ apartment count, so it is null when the area has no such buildings.
 
 ### Q12 — Building peer benchmark
 
-`GET /api/buildings/:buildingId/peers` supports peer-group benchmarks on the
-building profile and saved buildings pages. The required `buildingId` path
+`GET /api/buildings/:buildingId/peers` returns peer-group benchmarks for a
+selected building. The required `buildingId` path
 parameter is validated as in Q2. Peers are active buildings with lifecycle
 Building in the same ZIP whose apartment count is within the tolerance of the
 selected building's count. The selected building is always included in the
@@ -544,6 +559,3 @@ building.
 /api/buildings/790/peers?tolerance=0.25&start_date=2023-01-01&end_date=2025-12-31
 ```
 
-The implemented queries use the existing route groups. Their current inputs
-can be supplied directly by the client. Remaining query routes in the route
-map are still pending for the complete Milestone 4 submission.
