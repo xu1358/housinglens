@@ -23,4 +23,4 @@ See [Data cleaning](docs/data_cleaning.md) for the cleaning decisions and row co
 ## API development
 
 See the [server README](server/README.md) for local setup, startup commands,
-database configuration, and the planned API routes.
+database configuration, and the implemented API routes.

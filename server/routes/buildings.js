@@ -250,7 +250,7 @@ router.get('/:buildingId/peers', params.asyncHandler(async (req, res) => {
       UNION ALL
       SELECT building_id, apartments FROM target
     ), complaints AS (
-      SELECT c.building_id, COUNT(DISTINCT c.complaint_id) AS n
+      SELECT c.building_id, COUNT(*) AS n
       FROM public.complaint c
       JOIN peer_group g ON g.building_id = c.building_id
       WHERE c.received_date BETWEEN $3::date AND $4::date
