@@ -18,8 +18,13 @@ CREATE TABLE public.building (
         )),
     latitude DOUBLE PRECISION CHECK (latitude BETWEEN -90 AND 90),
     longitude DOUBLE PRECISION CHECK (longitude BETWEEN -180 AND 180),
+    -- point inside the building footprint, matched by BIN (sql/building_footprint.sql)
+    footprint_latitude DOUBLE PRECISION CHECK (footprint_latitude BETWEEN 40.4 AND 41.0),
+    footprint_longitude DOUBLE PRECISION CHECK (footprint_longitude BETWEEN -74.3 AND -73.6),
     CONSTRAINT building_coordinate_pair
-        CHECK ((latitude IS NULL) = (longitude IS NULL))
+        CHECK ((latitude IS NULL) = (longitude IS NULL)),
+    CONSTRAINT building_footprint_pair
+        CHECK ((footprint_latitude IS NULL) = (footprint_longitude IS NULL))
 );
 
 CREATE TABLE public.complaint (

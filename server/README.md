@@ -191,12 +191,13 @@ records whose lifecycle is Building. Supplied filters are combined with AND.
 The four bounding-box parameters must be given together, with each minimum at
 most its maximum. Buildings without coordinates never match a bounding box.
 
-Map coordinates (`latitude`, `longitude`) in Q1 and Q2 come from
-`public.building_location` when that table exists: a point inside the
-building's footprint. Otherwise, or for buildings without a footprint match,
-they fall back to `public.building`, whose coordinates sit on the street
-centerline. `server/locations.js` checks for the table every five minutes, so
-loading it needs no restart. See `scripts/load_building_locations.py`.
+Map coordinates (`latitude`, `longitude`) in Q1 and Q2 are
+`public.building.footprint_latitude`/`footprint_longitude` when present: a
+point inside the building's footprint. Buildings without a footprint match fall
+back to `latitude`/`longitude`, which sit on the street centerline.
+`server/locations.js` checks for the columns every 30 seconds, so running
+`sql/building_footprint.sql` needs no restart. See
+`scripts/load_building_locations.py`.
 The map page sends the bounding box of a drawn shape and trims results to the
 exact shape on the client.
 

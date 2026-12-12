@@ -11,7 +11,9 @@ export class ApiError extends Error {
 function query(params) {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) {
+    // leave out empty values and empty lists (the API rejects an empty categories=)
     if (value === undefined || value === null || value === '') continue;
+    if (Array.isArray(value) && value.length === 0) continue;
     search.set(key, Array.isArray(value) ? value.join(',') : String(value));
   }
   const text = search.toString();

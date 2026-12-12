@@ -106,16 +106,20 @@ front of an address, so map markers drawn from them sit on the street.
 instead: it reads each building's BIN from the HPD Buildings source
 (`kj4p-ruqc`), matches it to NYC Building Footprints (`5zhs-2jue`), and stores
 one point guaranteed to lie inside the footprint (the area centroid, or a
-scanline midpoint for L- or U-shaped buildings) in `public.building_location`
-(`sql/building_location.sql`). When a BIN has several footprints, the largest is
+scanline midpoint for L- or U-shaped buildings) in `public.building` columns
+`footprint_latitude` and `footprint_longitude` (`sql/building_footprint.sql`).
+The BIN is used only for matching and is not stored: several Building IDs share
+one BIN, so storing it would add the dependency bin → footprint point on a non-key
+attribute and break 3NF/BCNF.
+The original `latitude`/`longitude` are kept. When a BIN has several footprints, the largest is
 used. Placeholder BINs (`x000000`) and buildings without a footprint keep the
 street coordinates. Several HPD Building IDs can share one BIN (one physical
 building filed under several addresses); they share the same point.
 
-Run it from the repository root with an account that has CREATE on schema
-`public`. A dry run writes `data/locations/building_locations.csv` and a report;
-`--load` creates and fills the table and copies the SELECT grants of
-`public.building` to it.
+Run it from the repository root. A dry run writes
+`data/locations/building_locations.csv` and a report; `--load` (run by a member
+of `housinglens_developer`, which owns `public.building`) adds the columns and
+fills them. Existing SELECT grants on `public.building` cover the new columns.
 
 ```sh
 python scripts/load_building_locations.py --zip 11206   # sample, CSV only
@@ -123,6 +127,7 @@ python scripts/load_building_locations.py --load        # all buildings (about 1
 ```
 
 In a ZIP 11206 sample, 3,477 of 3,960 buildings (88%) received a footprint point.
+Citywide, 350,333 of 382,666 HPD buildings did.
 
 - 233,469 buildings received coordinates.
 - 147,764 buildings had no usable coordinates.
