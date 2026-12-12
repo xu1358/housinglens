@@ -8,8 +8,10 @@ geocodes to the street centerline in front of the address. This script:
 2. downloads the matching outlines from NYC "Building Footprints" (5zhs-2jue);
 3. computes one point guaranteed to lie inside each footprint;
 4. writes data/locations/building_locations.csv plus a JSON report; and
-5. with --load, creates public.building_location (sql/building_location.sql)
-   and loads it. Loading needs an account with CREATE on schema public.
+5. with --load, writes the points into public.building.footprint_latitude/
+   footprint_longitude (sql/building_footprint.sql). The BIN is used only for
+   matching and is not stored. Loading needs a member of the role that owns
+   public.building.
 
 Downloads use only the standard library, so a dry run works without the
 project's virtual environment. --load needs psycopg and python-dotenv
@@ -223,7 +225,6 @@ def interior_point(geometry):
 
 def load_database(csv_path):
     import psycopg
-    from psycopg import sql
     from dotenv import dotenv_values
 
     env = dotenv_values(ROOT / ".env")
@@ -232,33 +233,29 @@ def load_database(csv_path):
         "user": env["DB_USER"], "password": env["DB_PASSWORD"],
         "sslmode": "verify-full", "sslrootcert": str(ROOT / env["DB_SSLROOTCERT"]),
     }
-    ddl = (ROOT / "sql" / "building_location.sql").read_text(encoding="utf-8")
     with psycopg.connect(**conninfo) as conn, conn.cursor() as cur:
-        cur.execute(ddl)
-        cur.execute("CREATE TEMP TABLE staging_location (LIKE public.building_location) ON COMMIT DROP")
+        # adds the footprint columns to public.building (and moves any old building_location table)
+        cur.execute((ROOT / "sql" / "building_footprint.sql").read_text(encoding="utf-8"))
+        cur.execute("""
+            CREATE TEMP TABLE staging_location (
+                building_id BIGINT, bin BIGINT, latitude DOUBLE PRECISION,
+                longitude DOUBLE PRECISION, source TEXT
+            ) ON COMMIT DROP
+        """)
         with csv_path.open("r", encoding="utf-8", newline="") as source, \
                 cur.copy("COPY staging_location (building_id, bin, latitude, longitude, source) FROM STDIN WITH (FORMAT CSV, HEADER true)") as copy:
             while chunk := source.read(1 << 20):
                 copy.write(chunk)
-        cur.execute("TRUNCATE public.building_location")
+        cur.execute("UPDATE public.building SET footprint_latitude = NULL, footprint_longitude = NULL")
         cur.execute("""
-            INSERT INTO public.building_location (building_id, bin, latitude, longitude, source)
-            SELECT s.building_id, s.bin, s.latitude, s.longitude, s.source
+            UPDATE public.building b
+            SET footprint_latitude = s.latitude, footprint_longitude = s.longitude
             FROM staging_location s
-            JOIN public.building b ON b.building_id = s.building_id
+            WHERE b.building_id = s.building_id
         """)
         loaded = cur.rowcount
-        # every account that can read public.building can read the locations too
-        cur.execute("""
-            SELECT DISTINCT grantee FROM information_schema.role_table_grants
-            WHERE table_schema = 'public' AND table_name = 'building' AND privilege_type = 'SELECT'
-              AND grantee <> current_user
-        """)
-        grantees = [row[0] for row in cur.fetchall()]
-        for grantee in grantees:
-            cur.execute(sql.SQL("GRANT SELECT ON public.building_location TO {}").format(sql.Identifier(grantee)))
         conn.commit()
-    print(f"Loaded {loaded:,} rows into public.building_location; SELECT granted to: {', '.join(grantees) or 'none'}")
+    print(f"Set footprint points on {loaded:,} rows of public.building")
     return loaded
 
 
@@ -267,7 +264,7 @@ def load_database(csv_path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--zip", help="Only buildings in this ZIP code (for a quick sample)")
-    parser.add_argument("--load", action="store_true", help="Create and load public.building_location after writing the CSV")
+    parser.add_argument("--load", action="store_true", help="Write the footprint points into public.building after writing the CSV")
     args = parser.parse_args()
 
     started = datetime.now(timezone.utc)

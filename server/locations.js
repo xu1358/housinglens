@@ -1,32 +1,47 @@
 const { getPool } = require('./db');
 
-// public.building_location (sql/building_location.sql) holds a point inside each
-// building's footprint. Until it is created and loaded, routes keep using the
-// street-centerline coordinates on public.building. Availability is re-checked
-// every few minutes so loading the table takes effect without a restart.
-const RECHECK_MS = 5 * 60 * 1000;
-let available = null;
+// Map point for a building: a point inside its footprint when one is loaded
+// (sql/building_footprint.sql), otherwise the street-centerline coordinates.
+//
+// Footprint points live in public.building.footprint_latitude/longitude. While a
+// database still has the older separate public.building_location table, that is
+// used instead. Until the columns exist this is re-checked every 30 seconds, so
+// running the migration takes effect without restarting the API.
+const RECHECK_MS = 30 * 1000; // short, so dropping the old table is noticed quickly
+let source = null; // 'columns' | 'table' | 'none'
 let checkedAt = 0;
 
-async function hasBuildingLocations() {
-  if (available === true) return true;
-  if (Date.now() - checkedAt < RECHECK_MS && available !== null) return available;
+async function footprintSource() {
+  if (source === 'columns') return source;
+  if (source !== null && Date.now() - checkedAt < RECHECK_MS) return source;
   try {
-    const result = await getPool().query(
-      "SELECT has_table_privilege(to_regclass('public.building_location'), 'SELECT') AS ok "
-      + "WHERE to_regclass('public.building_location') IS NOT NULL",
-    );
-    available = result.rows[0]?.ok === true;
+    const { rows } = await getPool().query(`
+      SELECT
+        EXISTS (SELECT 1 FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'building'
+                  AND column_name = 'footprint_latitude') AS has_columns,
+        COALESCE((SELECT has_table_privilege(to_regclass('public.building_location'), 'SELECT')
+                  WHERE to_regclass('public.building_location') IS NOT NULL), false) AS has_table
+    `);
+    source = rows[0].has_columns ? 'columns' : rows[0].has_table ? 'table' : 'none';
   } catch (error) {
-    available = false;
+    source = 'none';
   }
   checkedAt = Date.now();
-  return available;
+  return source;
 }
 
 // SQL fragments for the building map point. `alias` is the public.building alias.
 async function locationSql(alias = 'b') {
-  if (await hasBuildingLocations()) {
+  const from = await footprintSource();
+  if (from === 'columns') {
+    return {
+      join: '',
+      lat: `COALESCE(${alias}.footprint_latitude, ${alias}.latitude)`,
+      lng: `COALESCE(${alias}.footprint_longitude, ${alias}.longitude)`,
+    };
+  }
+  if (from === 'table') {
     return {
       join: `LEFT JOIN public.building_location loc ON loc.building_id = ${alias}.building_id`,
       lat: `COALESCE(loc.latitude, ${alias}.latitude)`,
@@ -36,4 +51,4 @@ async function locationSql(alias = 'b') {
   return { join: '', lat: `${alias}.latitude`, lng: `${alias}.longitude` };
 }
 
-module.exports = { locationSql, hasBuildingLocations };
+module.exports = { locationSql, footprintSource };

@@ -14,7 +14,7 @@ router.get('/', params.asyncHandler(async (req, res) => {
   const address = params.text(req.query.address, 'address', null);
   const box = params.boundingBox(req.query);
   const { limit, offset } = params.pagination(req.query);
-  // map point: inside the building footprint when public.building_location is loaded
+  // map point: inside the building footprint when one is loaded (server/locations.js)
   const loc = await locationSql('b');
   const result = await getPool().query(`
     SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip,
