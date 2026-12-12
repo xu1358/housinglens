@@ -1,0 +1,101 @@
+/*
+ * HousingLens design tokens (search-results UI pass).
+ * Every color, size, space, radius, ring and font in the app comes from this file.
+ * Components never use raw values; add a token here first if one is missing.
+ */
+:root {
+  /* ---- Brand ---- */
+  --primary: #0041d9;          /* primary buttons, links, sort label, checked controls, rings */
+  --primary-hover: #0033ad;
+  --on-primary: #ffffff;
+  --selected-bg: #e2f0ff;      /* selected toggle / segment / page / rail item */
+
+  /* ---- Neutrals ---- */
+  --text: #111116;             /* body text, headlines */
+  --text-2: #535364;           /* secondary text */
+  --text-3: #7e7f8e;           /* captions, placeholders */
+  --control-ring: #7e7f8e;     /* 1px inset ring on buttons and inputs, 2px on checkbox/radio */
+  --card-border: #cdcdd3;      /* card and table border */
+  --divider: #e6e6ea;          /* hairlines inside cards and tables */
+  --surface: #ffffff;
+  --surface-sunk: #f4f4f6;     /* table header, skeletons, quiet fills */
+
+  /* ---- Meaning only ---- */
+  --class-c: #b42318;          /* Class C (immediately hazardous) */
+  --class-c-weak: #fdeceb;
+  --class-b: #a15c07;          /* Class B (hazardous) */
+  --class-b-weak: #fdf3e2;
+  --class-a: #7e7f8e;          /* Class A and I */
+  --class-a-weak: #f0f0f3;
+  --notice-bg: #fff8e6;        /* reliability / caveat panel */
+  --notice-ring: #f0d58a;
+
+  /* Shortlist marker ramp: light to deep, single hue (primary) */
+  --ramp-1: #a7c3f7;
+  --ramp-2: #6e9bf0;
+  --ramp-3: #2f6ae6;
+  --ramp-4: #0033ad;
+
+  /* ---- Type (unchanged faces) ---- */
+  --font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-sans: 'Geist Sans', -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --text-2xs: 10px;   /* card small caps line */
+  --text-xs: 12px;    /* badges, captions */
+  --text-sm: 14px;    /* controls, facts row, table body */
+  --text-md: 16px;    /* inputs, body */
+  --text-lg: 20px;    /* card headline, H1 on list pages */
+  --text-xl: 24px;    /* section headline on detail pages */
+  --text-2xl: 32px;   /* detail page title */
+  --text-3xl: 44px;   /* lead figure */
+
+  --leading-tight: 1.2;
+  --leading-body: 1.5;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --tracking-caps: 0.06em;
+
+  /* ---- Space (4px base) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 48px;
+  --space-9: 64px;
+
+  /* ---- Radii (one step tighter than the reference) ---- */
+  --radius-xs: 3px;     /* checkboxes */
+  --radius-sm: 6px;     /* small chips, menu items */
+  --radius-md: 8px;     /* buttons, inputs, selects, cards, search box, segments, pagination */
+  --radius-lg: 14px;    /* popovers, panels */
+  --radius-pill: 999px; /* badges, marker pills */
+
+  /* ---- Rings and elevation (borders drawn as inset shadows) ---- */
+  --ring: inset 0 0 0 1px var(--control-ring);
+  --ring-card: inset 0 0 0 1px var(--card-border);
+  --ring-selected: inset 0 0 0 2px var(--primary);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--primary);
+  --shadow-popover: 0 8px 20px 0 rgba(0, 0, 0, 0.15);
+  --shadow-raised: 0 2px 8px rgba(17, 17, 22, 0.18);
+
+  /* ---- Sizes ---- */
+  --header-h: 64px;
+  --rail-w: 78px;
+  --filterbar-h: 56px;
+  --control-h: 40px;
+  --control-h-lg: 48px;
+  --control-h-sm: 32px;
+  --checkbox: 20px;
+  --content-max: 1200px;
+  --thumb-h: 168px;
+
+  /* ---- Motion ---- */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --duration: 120ms;
+}

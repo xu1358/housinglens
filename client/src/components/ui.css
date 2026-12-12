@@ -1,0 +1,13 @@
+.is-refreshing { opacity: 0.55; transition: opacity var(--duration) var(--ease); }
+
+.pmeter { display: grid; grid-template-columns: minmax(72px, 1fr) auto; align-items: center; gap: var(--space-3); }
+.pmeter-track { position: relative; height: 4px; background: var(--surface-sunk); border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--divider); }
+.pmeter-tick { position: absolute; top: -3px; width: 1px; height: 10px; background: var(--text-3); }
+.pmeter-dot {
+  position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface);
+}
+.pmeter-value { font-size: var(--text-sm); min-width: 4ch; text-align: right; }
+
+.save-btn svg { width: 18px; height: 18px; }
+.save-btn.is-saved { color: var(--primary); }

@@ -1,0 +1,18 @@
+.chart { display: grid; gap: var(--space-2); }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart-grid { stroke: var(--divider); stroke-width: 1; }
+.chart-axis { font-family: var(--font-mono); font-size: 11px; fill: var(--text-3); }
+.chart-line { fill: none; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.chart-cursor { stroke: var(--text-3); stroke-width: 1; stroke-dasharray: 2 3; }
+.chart-dot { stroke: var(--surface); stroke-width: 1.5; }
+.chart-readout { display: flex; gap: var(--space-4); flex-wrap: wrap; align-items: center; font-size: var(--text-xs); color: var(--text-2); min-height: 18px; }
+.chart-readout-item { display: inline-flex; align-items: center; gap: var(--space-2); }
+.chart-swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
+
+.barlist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.barlist-row { display: grid; grid-template-columns: minmax(120px, 1.2fr) 2fr 5ch; align-items: center; gap: var(--space-3); font-size: var(--text-sm); }
+.barlist-label { display: grid; line-height: var(--leading-tight); gap: 2px; min-width: 0; }
+.barlist-label > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.barlist-bar { height: 8px; background: var(--surface-sunk); border-radius: var(--radius-pill); overflow: hidden; }
+.barlist-bar > span { display: block; height: 100%; }
+.barlist-value { text-align: right; }

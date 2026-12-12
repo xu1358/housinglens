@@ -49,8 +49,10 @@ stop and restart the server to load your changes. For automatic restarts,
 use `npm run dev --prefix server`. If watch mode reports `EMFILE` or
 `too many open files`, use `npm start --prefix server`.
 
-The health endpoint is available immediately. All Q1–Q12 routes are implemented
-and use the database. See the route map and API specification below.
+
+The health endpoint is available immediately. Q1–Q12 and the violation
+history route are implemented and use the database. See the route map and API specification
+below for the implemented and planned routes.
 
 ### 3. Configure database access
 
@@ -89,7 +91,9 @@ and the existing Python connection check.
 ## API route map
 
 `server.js` mounts the API under `/api`. `routes/index.js` groups routes by
-feature.
+feature. Add the handlers to their feature modules as each query is wired up.
+The route paths below are the proposed starting point for the Milestone 4 API
+specification. Q1–Q12 and the violation history route are implemented.
 
 | Source | GET path | Purpose |
 | --- | --- | --- |
@@ -177,7 +181,21 @@ records whose lifecycle is Building. Supplied filters are combined with AND.
 | `borough` | String enum | No | All boroughs | MANHATTAN, BRONX, BROOKLYN, QUEENS, or STATEN ISLAND, case-insensitive |
 | `zip` | String | No | All ZIPs | Exactly five digits |
 | `address` | String | No | All addresses | Case-insensitive literal substring of house number plus street name, up to 200 characters |
+| `min_lat`, `max_lat` | Number | No | No bound | Latitude bounds of a map bounding box, inclusive, -90 to 90 |
+| `min_lng`, `max_lng` | Number | No | No bound | Longitude bounds of a map bounding box, inclusive, -180 to 180 |
 | `limit`, `offset` | Integer | No | See shared parameters | Pagination |
+
+The four bounding-box parameters must be given together, with each minimum at
+most its maximum. Buildings without coordinates never match a bounding box.
+
+Map coordinates (`latitude`, `longitude`) in Q1 and Q2 come from
+`public.building_location` when that table exists: a point inside the
+building's footprint. Otherwise, or for buildings without a footprint match,
+they fall back to `public.building`, whose coordinates sit on the street
+centerline. `server/locations.js` checks for the table every five minutes, so
+loading it needs no restart. See `scripts/load_building_locations.py`.
+The map page sends the bounding box of a drawn shape and trims results to the
+exact shape on the client.
 
 Returns an array ordered by borough, street name, house number, and building
 ID. Each object has the following fields.
@@ -351,6 +369,7 @@ ties. Pagination is applied after filtering and ordering.
 | `zip` | String or null | ZIP code |
 | `bc_violations_2023` | String | Class B/C violations inspected in 2023 |
 | `complaints_2025` | String | Distinct complaints received in 2025 |
+| `total_count` | String | Rows matching the filters before `limit`/`offset`, repeated on every row |
 
 ```text
 /api/analytics/persistent-violations?borough=BROOKLYN&limit=50&offset=0
@@ -382,6 +401,7 @@ following fields.
 | `complaints_per_100_apts` | Number | Complaint count × 100 / apartments |
 | `class_b`, `class_c` | String | Violation counts for each class |
 | `bc_per_100_apts` | Number | Combined B/C count × 100 / apartments |
+| `total_count` | String | Rows matching the filters before `limit`/`offset`, repeated on every row |
 
 ```text
 /api/analytics/zip/11697/rankings?start_date=2024-01-01&end_date=2025-12-31&min_apartments=10&max_apartments=100
@@ -559,3 +579,39 @@ building.
 /api/buildings/790/peers?tolerance=0.25&start_date=2023-01-01&end_date=2025-12-31
 ```
 
+
+### Violation history
+
+`GET /api/buildings/:buildingId/violations` supports the filterable violation
+history on the building profile page (Milestone 2 feature 3). The required
+`buildingId` path parameter follows the Q2 rules. Every imported violation is
+eligible, including older records retained because they were open, so there is
+no date filter.
+
+| Query parameter | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `class` | String | No | All classes | Comma-separated violation classes: A, B, C, or I, case-insensitive |
+| `status` | String | No | Both | `Open` or `Close`, case-insensitive |
+| `limit`, `offset` | Integer | No | See shared parameters | Pagination |
+
+Results are ordered by inspection date, newest first with missing dates last,
+then violation ID descending. An unknown building returns HTTP 404 with
+`{"error":"Building not found"}`.
+
+| Response field | Type | Description |
+| --- | --- | --- |
+| `violation_id` | String | Violation identifier |
+| `violation_class` | String | A, B, C, or I |
+| `inspection_date` | Date string or null | Inspection date in `YYYY-MM-DD` format |
+| `nov_description` | String or null | Notice of violation description |
+| `current_status` | String or null | Source status description |
+| `current_status_date` | Date string or null | Date of the current status |
+| `violation_status` | String | `Open` or `Close` in the imported snapshot |
+| `total_count` | String | Rows matching the filters before `limit`/`offset`, repeated on every row |
+
+```text
+/api/buildings/790/violations?class=B,C&status=Open&limit=25
+```
+
+The implemented queries use the existing route groups. Their current inputs
+can be supplied directly by the client.

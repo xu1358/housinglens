@@ -1,0 +1,20 @@
+.saved-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-3); }
+.saved-missing { display: grid; gap: var(--space-2); padding: var(--space-4); align-content: start; }
+.saved-guide { max-width: 720px; }
+.saved-compare { margin-top: var(--space-8); }
+
+.compare { table-layout: fixed; }
+.compare th, .compare td { vertical-align: middle; }
+.compare thead th { background: var(--surface); padding: var(--space-4) var(--space-3); vertical-align: bottom; white-space: normal; }
+.compare-metric { width: 200px; color: var(--text-2); font-weight: var(--weight-regular); font-size: var(--text-sm); text-align: left; }
+.compare tbody th.compare-metric { padding: var(--space-3); border-bottom: 1px solid var(--divider); background: var(--surface); }
+.compare-name { display: block; font-family: var(--font-display); font-size: var(--text-lg); font-weight: var(--weight-medium); color: var(--text); line-height: var(--leading-tight); }
+.compare-name:hover { color: var(--primary); }
+.compare-place { display: block; font-size: var(--text-xs); color: var(--text-2); font-weight: var(--weight-regular); margin-top: 2px; }
+.compare-cell { font-size: var(--text-sm); }
+.compare-group th {
+  text-align: left; font-size: var(--text-xs); font-weight: var(--weight-bold); color: var(--text);
+  text-transform: uppercase; letter-spacing: var(--tracking-caps);
+  padding: var(--space-4) var(--space-3) var(--space-2); background: var(--surface-sunk);
+}
+.compare-group th .muted { text-transform: none; letter-spacing: 0; font-weight: var(--weight-regular); }

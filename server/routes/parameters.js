@@ -95,6 +95,46 @@ function filters(query) {
   return { startDate, endDate, minApartments, maxApartments, ...pagination(query) };
 }
 
+// checks an optional map bounding box; all four corners must be given together
+// latitude and longitude are signed decimals, so they are parsed here instead of with number()
+function boundingBox(query) {
+  const keys = ['min_lat', 'max_lat', 'min_lng', 'max_lng'];
+  const given = keys.filter((key) => query[key] !== undefined);
+  if (!given.length) return null;
+  if (given.length !== keys.length) invalid('min_lat, max_lat, min_lng, and max_lng must be given together');
+  const [minLat, maxLat, minLng, maxLng] = keys.map((key) => {
+    const raw = text(query[key], key);
+    if (!/^-?\d+(\.\d+)?$/.test(raw)) invalid(`${key} must be a decimal number`);
+    return Number(raw);
+  });
+  if (minLat < -90 || maxLat > 90 || minLng < -180 || maxLng > 180) {
+    invalid('latitude must be between -90 and 90 and longitude between -180 and 180');
+  }
+  if (minLat > maxLat || minLng > maxLng) invalid('min_lat and min_lng must be at most max_lat and max_lng');
+  return { minLat, maxLat, minLng, maxLng };
+}
+
+// checks a comma-separated list of violation classes, or null for all classes
+const VIOLATION_CLASSES = ['A', 'B', 'C', 'I'];
+function violationClasses(value) {
+  const parsed = text(value, 'class', null);
+  if (parsed === null) return null;
+  const list = [...new Set(parsed.split(',').map((c) => c.trim().toUpperCase()).filter(Boolean))];
+  if (!list.length || list.some((c) => !VIOLATION_CLASSES.includes(c))) {
+    invalid('class must be a comma-separated list of A, B, C, or I');
+  }
+  return list;
+}
+
+// checks a violation status of Open or Close (case-insensitive), or null for both
+function violationStatus(value) {
+  const parsed = text(value, 'status', null);
+  if (parsed === null) return null;
+  const normalized = parsed.charAt(0).toUpperCase() + parsed.slice(1).toLowerCase();
+  if (!['Open', 'Close'].includes(normalized)) invalid('status must be Open or Close');
+  return normalized;
+}
+
 // gets the limit and offset used for pagination
 function pagination(query) {
   return {
@@ -109,5 +149,6 @@ function asyncHandler(handler) {
 }
 
 module.exports = {
-  invalid, text, number, zip, buildingId, date, borough, categories, filters, pagination, asyncHandler,
+  invalid, text, number, zip, buildingId, date, dateRange, borough, categories, filters, pagination, asyncHandler,
+  boundingBox, violationClasses, violationStatus,
 };

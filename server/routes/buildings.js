@@ -1,30 +1,37 @@
 const express = require('express');
 const { getPool } = require('../db');
 const params = require('./parameters');
+const { locationSql } = require('../locations');
 
 const router = express.Router();
 
 // Q1: Search for active buildings.
-// user can filter by borough, zip, and address
+// user can filter by borough, zip, address, and an optional map bounding box
 // we added limit and offset so that we dont return too many results at once
 router.get('/', params.asyncHandler(async (req, res) => {
   const borough = params.borough(req.query.borough);
   const zip = params.zip(req.query.zip);
   const address = params.text(req.query.address, 'address', null);
+  const box = params.boundingBox(req.query);
   const { limit, offset } = params.pagination(req.query);
+  // map point: inside the building footprint when public.building_location is loaded
+  const loc = await locationSql('b');
   const result = await getPool().query(`
-    SELECT building_id, house_number, street_name, boro, zip,
-           legal_class_a AS apartments, latitude, longitude
-    FROM public.building
-    WHERE record_status = 'Active' AND lifecycle = 'Building'
-      AND ($1::text IS NULL OR boro = $1)
-      AND ($2::text IS NULL OR zip = $2)
+    SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip,
+           b.legal_class_a AS apartments, ${loc.lat} AS latitude, ${loc.lng} AS longitude
+    FROM public.building b
+    ${loc.join}
+    WHERE b.record_status = 'Active' AND b.lifecycle = 'Building'
+      AND ($1::text IS NULL OR b.boro = $1)
+      AND ($2::text IS NULL OR b.zip = $2)
       AND ($3::text IS NULL OR strpos(
-        lower(concat_ws(' ', house_number, street_name)), lower($3)
+        lower(concat_ws(' ', b.house_number, b.street_name)), lower($3)
       ) > 0)
-    ORDER BY boro, street_name, house_number, building_id
+      AND ($6::float8 IS NULL OR (${loc.lat} BETWEEN $6 AND $7 AND ${loc.lng} BETWEEN $8 AND $9))
+    ORDER BY b.boro, b.street_name, b.house_number, b.building_id
     LIMIT $4 OFFSET $5
-  `, [borough, zip, address, limit, offset]);
+  `, [borough, zip, address, limit, offset,
+      box?.minLat ?? null, box?.maxLat ?? null, box?.minLng ?? null, box?.maxLng ?? null]);
   res.json(result.rows);
 }));
 
@@ -94,16 +101,17 @@ router.get('/shortlist', params.asyncHandler(async (req, res) => {
 // and how many of those violations are still open.
 router.get('/:buildingId', params.asyncHandler(async (req, res) => {
   const buildingId = params.buildingId(req.params.buildingId);
+  const loc = await locationSql('b');
   const result = await getPool().query(`
     SELECT b.building_id, b.house_number, b.street_name, b.boro, b.zip,
            b.legal_class_a AS apartments, b.record_status, b.lifecycle,
-           b.latitude, b.longitude,
-           COUNT(v.violation_id) AS total_violations,
-           COUNT(v.violation_id) FILTER (WHERE v.violation_status = 'Open') AS open_violations
+           ${loc.lat} AS latitude, ${loc.lng} AS longitude,
+           (SELECT COUNT(*) FROM public.violation v WHERE v.building_id = b.building_id) AS total_violations,
+           (SELECT COUNT(*) FROM public.violation v
+             WHERE v.building_id = b.building_id AND v.violation_status = 'Open') AS open_violations
     FROM public.building b
-    LEFT JOIN public.violation v ON v.building_id = b.building_id
+    ${loc.join}
     WHERE b.building_id = $1
-    GROUP BY b.building_id
   `, [buildingId]);
   if (!result.rows.length) {
     return res.status(404).json({ error: 'Building not found' });
@@ -183,6 +191,37 @@ router.get('/:buildingId/complaints/by-category', params.asyncHandler(async (req
   res.json(result.rows);
 }));
 
+
+// Violation history for one building (Milestone 2 feature: filter by severity class and status)
+// every imported violation is eligible, including older records kept because they were open
+router.get('/:buildingId/violations', params.asyncHandler(async (req, res) => {
+  const buildingId = params.buildingId(req.params.buildingId);
+  const classes = params.violationClasses(req.query.class);
+  const status = params.violationStatus(req.query.status);
+  const { limit, offset } = params.pagination(req.query);
+
+  const exists = await getPool().query(
+    'SELECT 1 FROM public.building WHERE building_id = $1', [buildingId]);
+  if (exists.rowCount === 0) {
+    return res.status(404).json({ error: 'Building not found' });
+  }
+
+  const result = await getPool().query(`
+    SELECT violation_id, violation_class,
+           to_char(inspection_date, 'YYYY-MM-DD') AS inspection_date,
+           nov_description, current_status,
+           to_char(current_status_date, 'YYYY-MM-DD') AS current_status_date,
+           violation_status,
+           COUNT(*) OVER () AS total_count
+    FROM public.violation
+    WHERE building_id = $1
+      AND ($2::text[] IS NULL OR violation_class = ANY($2))
+      AND ($3::text IS NULL OR violation_status = $3)
+    ORDER BY inspection_date DESC NULLS LAST, violation_id DESC
+    LIMIT $4 OFFSET $5
+  `, [buildingId, classes, status, limit, offset]);
+  res.json(result.rows);
+}));
 
 // Q12: Benchmark one building against similar-size buildings in its ZIP
 // user picks how close in size peers must be (tolerance) and the date range
